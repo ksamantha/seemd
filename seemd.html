@@ -6,6 +6,12 @@
 <title>SeeMD</title>
 <!-- marked.js CDN — Phase 1 核心渲染引擎 -->
 <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<!-- highlight.js CDN — Phase 2 代码语法高亮 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/styles/github.min.css" id="hljs-theme-light">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/styles/github-dark.min.css" id="hljs-theme-dark" disabled>
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/highlight.min.js"></script>
+<!-- KaTeX CSS — Phase 2 数学公式（按需启用） -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.css" id="katex-css" disabled>
 <style>
 /* ================================================================
    SeeMD — CSS 变量体系
@@ -1251,6 +1257,15 @@ body {
     <button class="toolbar-btn" id="btn-toggle-theme" title="切换主题">🌙</button>
   </div>
 
+  <!-- Search Bar (Phase 2) -->
+  <div id="search-bar">
+    <input type="text" id="search-input" placeholder="搜索当前文档..." />
+    <span class="search-info" id="search-info"></span>
+    <button class="search-nav-btn" id="search-prev" title="上一个">▲</button>
+    <button class="search-nav-btn" id="search-next" title="下一个">▼</button>
+    <button class="search-nav-btn" id="search-close" title="关闭">✕</button>
+  </div>
+
   <!-- Tab Bar -->
   <div id="tab-bar"></div>
 
@@ -1258,6 +1273,8 @@ body {
   <div id="main">
     <div id="content-wrapper">
       <div id="content"></div>
+      <!-- Outline Panel (Phase 2) -->
+      <div class="outline-panel" id="outline-panel"></div>
       <!-- Empty State -->
       <div id="empty-state">
         <div class="empty-icon">📂</div>
@@ -1637,37 +1654,112 @@ const TabManager = {
 };
 
 /* =================================================================
-   T5: Renderer + marked.js
+   T5: Renderer + marked.js + highlight.js + Mermaid + KaTeX (Phase 2)
    ================================================================= */
 const Renderer = {
   _markedReady: false,
+  _hljsReady: false,
+  _mermaidLoaded: false,
+  _mermaidLoading: false,
+  _katexLoaded: false,
+  _katexLoading: false,
 
   init() {
+    // marked.js
     if (typeof marked !== "undefined") {
-      marked.setOptions({
-        gfm: true,
-        breaks: false,
-        pedantic: false,
-        sanitize: false,
-        smartLists: true,
-        smartypants: true,
-      });
       this._markedReady = true;
-      console.log("[T5] Renderer initialized (marked.js)");
     } else {
       showToast("marked.js 加载失败，请检查网络后刷新页面", "error");
       console.error("[T5] marked.js not available");
     }
+
+    // highlight.js
+    if (typeof hljs !== "undefined") {
+      this._hljsReady = true;
+    }
+
+    // Check each tab for mermaid/katex content and preload
+    this._scanTabsForExtensions();
+
+    console.log(`[T5] Renderer — marked:${this._markedReady} hljs:${this._hljsReady}`);
   },
 
+  /* ---- Marked config ---- */
+  _getMarkedOptions() {
+    const self = this;
+    return {
+      gfm: true,
+      breaks: false,
+      pedantic: false,
+      sanitize: false,
+      smartLists: true,
+      smartypants: true,
+      highlight(code, lang) {
+        if (self._hljsReady && lang && hljs.getLanguage(lang)) {
+          try { return hljs.highlight(code, { language: lang }).value; }
+          catch (e) { /* fall through */ }
+        }
+        // Escape HTML for plain code blocks
+        return code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      },
+    };
+  },
+
+  /* ---- Mermaid / KaTeX lazy loading ---- */
+  _hasMermaid(content) { return /```mermaid/.test(content); },
+  _hasMath(content) { return /\$\$[\s\S]*?\$\$|\$[^$\n]+?\$/.test(content); },
+
+  _scanTabsForExtensions() {
+    let needMermaid = false, needKatex = false;
+    state.tabs.forEach(t => {
+      if (!needMermaid && this._hasMermaid(t.content)) needMermaid = true;
+      if (!needKatex && this._hasMath(t.content)) needKatex = true;
+    });
+    if (needMermaid) this._loadMermaid();
+    if (needKatex) this._loadKatex();
+  },
+
+  _loadMermaid() {
+    if (this._mermaidLoaded || this._mermaidLoading) return;
+    this._mermaidLoading = true;
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js";
+    s.onload = () => {
+      this._mermaidLoaded = true;
+      if (typeof mermaid !== "undefined") mermaid.initialize({ startOnLoad: false, theme: state.theme === "dark" ? "dark" : "default" });
+      console.log("[T5] Mermaid loaded");
+      // Re-render current tab to show mermaid diagrams
+      if (state.activeTabId) this.render(state.activeTabId);
+    };
+    s.onerror = () => { this._mermaidLoading = false; console.warn("[T5] Mermaid load failed"); };
+    document.head.appendChild(s);
+  },
+
+  _loadKatex() {
+    if (this._katexLoaded || this._katexLoading) return;
+    this._katexLoading = true;
+    // Enable CSS
+    document.getElementById("katex-css").disabled = false;
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.js";
+    const auto = document.createElement("script");
+    auto.src = "https://cdn.jsdelivr.net/npm/katex@0.16/dist/contrib/auto-render.min.js";
+    s.onload = () => {
+      this._katexLoaded = true;
+      console.log("[T5] KaTeX loaded");
+      if (state.activeTabId) this.render(state.activeTabId);
+    };
+    s.onerror = () => { this._katexLoading = false; console.warn("[T5] KaTeX load failed"); };
+    document.head.appendChild(s);
+  },
+
+  /* ---- Main render ---- */
   render(tabId) {
     const tab = state.tabs.find(t => t.id === tabId);
     if (!tab) return;
-
     const container = document.getElementById("content");
 
-    // Use cache
-    if (tab._cached && state.viewMode === "render") {
+    if (tab._cached && tab._cached.fresh && state.viewMode === "render") {
       container.className = "";
       container.innerHTML = tab._cached.html;
       bus.emit("content:rendered", { tabId });
@@ -1679,7 +1771,6 @@ const Renderer = {
     } else {
       this._renderMarkdown(tab, container);
     }
-
     bus.emit("content:rendered", { tabId });
   },
 
@@ -1694,12 +1785,11 @@ const Renderer = {
     }
     try {
       container.className = "";
+      marked.setOptions(this._getMarkedOptions());
       const html = marked.parse(tab.content);
       container.innerHTML = html;
-      // Cache
-      tab._cached = { html };
-      // Post-process
-      requestAnimationFrame(() => this._postProcess(container));
+      tab._cached = { html, fresh: true };
+      requestAnimationFrame(() => this._postProcess(container, tab));
     } catch (e) {
       container.innerHTML = `<p style="color:var(--color-toast-error)">渲染失败: ${e.message}</p>`;
     }
@@ -1709,37 +1799,70 @@ const Renderer = {
     container.className = "source-view";
     const lines = tab.content.split("\n");
     const html = lines.map(line => {
-      const escaped = line
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+      const escaped = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       return `<span class="source-line">${escaped || "&nbsp;"}</span>`;
     }).join("\n");
     container.innerHTML = html;
   },
 
-  _postProcess(container) {
+  /* ---- Post-process ---- */
+  _postProcess(container, tab) {
     this._addAnchors(container);
     this._wrapTables(container);
     this._lazyImages(container);
     this._externalLinks(container);
     this._stripBadHtml(container);
+    // Mermaid / KaTeX
+    if (tab && this._hasMermaid(tab.content)) {
+      if (!this._mermaidLoaded) this._loadMermaid();
+      else this._renderMermaid(container);
+    }
+    if (tab && this._hasMath(tab.content)) {
+      if (!this._katexLoaded) this._loadKatex();
+      else this._renderKatex(container);
+    }
+    // Update cache with post-processed HTML
+    if (tab && tab._cached) {
+      tab._cached.html = container.innerHTML;
+    }
   },
 
+  _renderMermaid(container) {
+    if (!this._mermaidLoaded || typeof mermaid === "undefined") return;
+    try {
+      const blocks = container.querySelectorAll("pre code.language-mermaid, pre code.lang-mermaid");
+      blocks.forEach(block => {
+        const pre = block.parentElement;
+        const div = document.createElement("div");
+        div.className = "mermaid";
+        div.textContent = block.textContent;
+        pre.replaceWith(div);
+      });
+      mermaid.run({ nodes: container.querySelectorAll(".mermaid") });
+    } catch (e) { console.warn("[Renderer] Mermaid render error:", e); }
+  },
+
+  _renderKatex(container) {
+    if (!this._katexLoaded || typeof renderMathInElement === "undefined") return;
+    try {
+      renderMathInElement(container, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false },
+        ],
+        throwOnError: false,
+      });
+    } catch (e) { console.warn("[Renderer] KaTeX render error:", e); }
+  },
+
+  /* ---- Helpers ---- */
   _addAnchors(container) {
     container.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach(h => {
-      if (h.id) return; // already done
-      const id = h.textContent
-        .toLowerCase()
-        .replace(/[^\w\u4e00-\u9fff]+/g, "-")
-        .replace(/(^-|-$)/g, "")
-        .replace(/-+/g, "-")
-        || "heading";
+      if (h.id) return;
+      const id = h.textContent.toLowerCase().replace(/[^\w\u4e00-\u9fff]+/g, "-").replace(/(^-|-$)/g, "").replace(/-+/g, "-") || "heading";
       h.id = id;
       const a = document.createElement("a");
-      a.className = "anchor";
-      a.href = `#${id}`;
-      a.textContent = "#";
+      a.className = "anchor"; a.href = `#${id}`; a.textContent = "#";
       h.prepend(a);
     });
   },
@@ -1771,6 +1894,307 @@ const Renderer = {
     ["script", "iframe", "object", "embed", "form"].forEach(tag => {
       container.querySelectorAll(tag).forEach(el => el.remove());
     });
+  },
+
+  /** Invalidate cache for a tab (e.g. after theme change for mermaid) */
+  invalidateCache(tabId) {
+    const tab = state.tabs.find(t => t.id === tabId);
+    if (tab && tab._cached) tab._cached.fresh = false;
+  },
+
+  /** Highlight.js theme switcher */
+  _updateHljsTheme(theme) {
+    const light = document.getElementById("hljs-theme-light");
+    const dark = document.getElementById("hljs-theme-dark");
+    if (theme === "dark") { light.disabled = true; dark.disabled = false; }
+    else { light.disabled = false; dark.disabled = true; }
+  },
+};
+
+/* =================================================================
+   P2: Outline — 大纲导航（扫描标题 + 树形渲染 + Scroll Spy）
+   ================================================================= */
+const Outline = {
+  _container: null,
+  _observer: null,
+  _headings: [],
+  _links: [],
+
+  init() {
+    this._container = document.getElementById("outline-panel");
+    if (!this._container) return;
+    bus.on("content:rendered", () => this.build());
+    bus.on("theme:changed", () => this.build());
+    console.log("[P2] Outline initialized");
+  },
+
+  build() {
+    if (!this._container) return;
+    const content = document.getElementById("content");
+    if (!content) { this._hide(); return; }
+
+    const headings = content.querySelectorAll("h1, h2, h3, h4");
+    if (headings.length === 0) { this._hide(); return; }
+    this._show();
+
+    // Build tree
+    const root = { level: 0, children: [] };
+    const stack = [root];
+    this._headings = [];
+
+    headings.forEach((h, i) => {
+      const level = parseInt(h.tagName[1], 10);
+      const text = h.textContent.replace(/^#/, "").trim();
+      if (!text) return;
+      this._headings.push({ el: h, text });
+
+      // Pop stack until we find a parent
+      while (stack.length > 0 && stack[stack.length - 1].level >= level) {
+        stack.pop();
+      }
+      if (stack.length === 0) stack.push(root);
+
+      const node = { level, text, id: h.id || "", children: [] };
+      stack[stack.length - 1].children.push(node);
+      stack.push(node);
+    });
+
+    this._render(root.children);
+    this._setupObserver();
+  },
+
+  _render(children) {
+    if (!this._container) return;
+    // Clear panel
+    this._container.innerHTML = "";
+    const h4 = document.createElement("h4");
+    h4.textContent = "大纲";
+    this._container.appendChild(h4);
+
+    const ul = document.createElement("ul");
+    this._links = [];
+    this._buildList(children, ul);
+    this._container.appendChild(ul);
+  },
+
+  _buildList(nodes, parentUl) {
+    nodes.forEach(node => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = `#${node.id}`;
+      a.textContent = node.text;
+      a.className = `outline-h${node.level}`;
+      a.addEventListener("click", e => {
+        e.preventDefault();
+        const el = document.getElementById(node.id);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      this._links.push(a);
+      li.appendChild(a);
+
+      if (node.children.length > 0) {
+        const childUl = document.createElement("ul");
+        this._buildList(node.children, childUl);
+        li.appendChild(childUl);
+      }
+      parentUl.appendChild(li);
+    });
+  },
+
+  _setupObserver() {
+    if (this._observer) this._observer.disconnect();
+    this._observer = new IntersectionObserver(entries => {
+      let activeId = null;
+      entries.forEach(e => {
+        if (e.isIntersecting) activeId = e.target.id;
+      });
+      if (activeId) this._highlightLink(activeId);
+    }, { rootMargin: "-80px 0px -70% 0px", threshold: 0 });
+
+    this._headings.forEach(h => {
+      if (h.el.id) this._observer.observe(h.el);
+    });
+  },
+
+  _highlightLink(id) {
+    this._links.forEach(a => {
+      a.classList.toggle("active", a.getAttribute("href") === `#${id}`);
+    });
+  },
+
+  _show() {
+    if (this._container) {
+      this._container.classList.add("show");
+      state.outlineVisible = true;
+    }
+  },
+
+  _hide() {
+    if (this._container) {
+      this._container.classList.remove("show");
+      state.outlineVisible = false;
+    }
+  },
+
+  toggle() {
+    if (state.outlineVisible) this._hide();
+    else this.build();
+  },
+};
+
+/* =================================================================
+   P2: Search — 页面内搜索（Range API 高亮 + 上下导航）
+   ================================================================= */
+const Search = {
+  _bar: null,
+  _input: null,
+  _info: null,
+
+  init() {
+    this._bar = document.getElementById("search-bar");
+    this._input = document.getElementById("search-input");
+    this._info = document.getElementById("search-info");
+    if (!this._bar || !this._input) return;
+
+    this._input.addEventListener("input", () => this._doSearch());
+    this._input.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.shiftKey ? this.prev() : this.next();
+      }
+      if (e.key === "Escape") this.close();
+    });
+    document.getElementById("search-prev").addEventListener("click", () => this.prev());
+    document.getElementById("search-next").addEventListener("click", () => this.next());
+    document.getElementById("search-close").addEventListener("click", () => this.close());
+
+    console.log("[P2] Search initialized");
+  },
+
+  open() {
+    if (!this._bar) return;
+    this._bar.classList.add("show");
+    state.searchVisible = true;
+    this._input.value = "";
+    this._input.focus();
+    this._clearHighlights();
+  },
+
+  close() {
+    if (!this._bar) return;
+    this._bar.classList.remove("show");
+    state.searchVisible = false;
+    this._clearHighlights();
+    this._updateInfo(0, 0);
+  },
+
+  _doSearch() {
+    const query = this._input.value.trim();
+    this._clearHighlights();
+    state.searchResults = [];
+    state.searchIndex = -1;
+
+    if (!query) { this._updateInfo(0, 0); return; }
+
+    const container = document.getElementById("content");
+    if (!container) return;
+
+    // Walk text nodes and find matches
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        // Skip code, pre, script, style, and the anchor hashtags
+        if (n.parentElement?.closest("pre,code,script,style,.anchor")) return NodeFilter.FILTER_REJECT;
+        if (n.parentElement?.classList.contains("source-line")) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+
+    const ranges = [];
+    const textNodes = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      textNodes.push(node);
+    }
+
+    // Find all matches across all text nodes
+    const lowerQ = query.toLowerCase();
+    textNodes.forEach(node => {
+      const text = node.textContent;
+      const lower = text.toLowerCase();
+      let idx = 0;
+      while ((idx = lower.indexOf(lowerQ, idx)) !== -1) {
+        try {
+          const range = document.createRange();
+          range.setStart(node, idx);
+          range.setEnd(node, idx + query.length);
+          ranges.push(range);
+        } catch (e) { /* skip invalid ranges */ }
+        idx += query.length;
+      }
+    });
+
+    // Highlight all matches
+    ranges.forEach((range, i) => {
+      try {
+        const mark = document.createElement("mark");
+        mark.className = "search-highlight";
+        mark.dataset.searchIndex = String(i);
+        range.surroundContents(mark);
+        state.searchResults.push(mark);
+      } catch (e) { /* skip if surroundContents fails (partial match across elements) */ }
+    });
+
+    if (state.searchResults.length > 0) {
+      state.searchIndex = 0;
+      this._highlightCurrent();
+    }
+    this._updateInfo(state.searchResults.length, state.searchIndex);
+  },
+
+  next() {
+    if (state.searchResults.length === 0) return;
+    state.searchIndex = (state.searchIndex + 1) % state.searchResults.length;
+    this._highlightCurrent();
+    this._updateInfo(state.searchResults.length, state.searchIndex);
+  },
+
+  prev() {
+    if (state.searchResults.length === 0) return;
+    state.searchIndex = (state.searchIndex - 1 + state.searchResults.length) % state.searchResults.length;
+    this._highlightCurrent();
+    this._updateInfo(state.searchResults.length, state.searchIndex);
+  },
+
+  _highlightCurrent() {
+    state.searchResults.forEach((m, i) => {
+      m.classList.toggle("active", i === state.searchIndex);
+    });
+    if (state.searchIndex >= 0 && state.searchResults[state.searchIndex]) {
+      state.searchResults[state.searchIndex].scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  },
+
+  _clearHighlights() {
+    state.searchResults.forEach(m => {
+      const parent = m.parentNode;
+      if (parent) {
+        // Unwrap <mark> back to text
+        while (m.firstChild) parent.insertBefore(m.firstChild, m);
+        parent.removeChild(m);
+      }
+    });
+    state.searchResults = [];
+    state.searchIndex = -1;
+    state.searchQuery = "";
+  },
+
+  _updateInfo(total, current) {
+    if (!this._info) return;
+    if (total === 0) {
+      this._info.textContent = this._input.value.trim() ? "无匹配" : "";
+    } else {
+      this._info.textContent = `第 ${current + 1}/${total} 个`;
+    }
   },
 };
 
@@ -2269,22 +2693,30 @@ const FileHandler = {
    ================================================================= */
 const App = {
   init() {
-    console.log("[App] Initializing SeeMD...");
+    console.log("[App] Initializing SeeMD v1.1.0...");
 
     // 1. Load saved state
     const restored = loadState();
     console.log(`[App] State ${restored ? "restored" : "fresh"}`);
 
-    // 2. WslBridge (must run before renderQuickDirs)
+    // 2. WslBridge
     WslBridge.init();
 
     // 3. ThemeManager
     ThemeManager.init();
 
-    // 4. Renderer
+    // 4. Renderer + hljs theme
     Renderer.init();
+    Renderer._updateHljsTheme(ThemeManager._getEffective());
+    bus.on("theme:changed", () => {
+      const t = ThemeManager._getEffective();
+      Renderer._updateHljsTheme(t);
+      // Invalidate cache so mermaid re-renders with correct theme
+      state.tabs.forEach(tab => { if (tab._cached) tab._cached.fresh = false; });
+      if (state.activeTabId) Renderer.renderCurrent();
+    });
 
-    // 5. Source view toggle button
+    // 5. Source view toggle
     const srcBtn = document.getElementById("btn-source-view");
     srcBtn.addEventListener("click", () => {
       state.viewMode = state.viewMode === "source" ? "render" : "source";
@@ -2293,31 +2725,30 @@ const App = {
       if (state.activeTabId) Renderer.renderCurrent();
       saveState();
     });
-    // Apply saved view mode
-    if (state.viewMode === "source") {
-      srcBtn.textContent = "📝";
-      srcBtn.title = "渲染视图";
-    }
+    if (state.viewMode === "source") { srcBtn.textContent = "📝"; srcBtn.title = "渲染视图"; }
 
-    // 6. Restore tabs or show empty state
+    // 6. Restore tabs
     if (restored && state.tabs.length > 0) {
       TabManager.restoreTabs();
       if (state.activeTabId) Renderer.renderCurrent();
     }
-    // Empty state visibility handled by TabManager._render()
 
     // 7. FileHandler
     FileHandler.init();
 
-    // 8. Keyboard shortcuts
+    // 8. Phase 2 modules
+    Outline.init();
+    Search.init();
+
+    // 9. Keyboard
     this._bindKeyboard();
 
-    // 9. Status bar initial state
+    // 10. Status bar
     document.getElementById("status-tab-count").textContent = `共 ${state.tabs.length} 个文件`;
     document.getElementById("status-text").textContent =
       state.tabs.length ? `共 ${state.tabs.length} 个文件` : "拖拽 .md 文件到此处打开";
 
-    // 10. Listen for events
+    // 11. Event listeners
     bus.on("tab:countChanged", data => {
       document.getElementById("status-tab-count").textContent = `共 ${data.count} 个文件`;
     });
@@ -2338,41 +2769,31 @@ const App = {
       document.getElementById("status-tab-count").textContent = `共 ${state.tabs.length} 个文件`;
     });
 
-    console.log("[T9] App initialized — SeeMD ready");
+    console.log("[App] SeeMD v1.1.0 ready");
   },
 
   _bindKeyboard() {
     document.addEventListener("keydown", e => {
-      // Ctrl+W: close tab
-      if (e.ctrlKey && e.key === "w") {
+      // Don't capture when typing in inputs
+      const tag = e.target.tagName;
+      const isInput = tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
+
+      // Ctrl+F: search (always)
+      if (e.ctrlKey && e.key === "f") {
         e.preventDefault();
-        if (state.activeTabId) TabManager.remove(state.activeTabId);
+        Search.open();
         return;
       }
-      // Ctrl+Tab: next tab
-      if (e.ctrlKey && e.key === "Tab" && !e.shiftKey) {
-        e.preventDefault();
-        TabManager.activateNext();
-        return;
-      }
-      // Ctrl+Shift+Tab: prev tab
-      if (e.ctrlKey && e.shiftKey && e.key === "Tab") {
-        e.preventDefault();
-        TabManager.activatePrev();
-        return;
-      }
-      // Ctrl+D: toggle theme
-      if (e.ctrlKey && e.key === "d") {
-        e.preventDefault();
-        ThemeManager.toggle();
-        return;
-      }
-      // Ctrl+O: open file
-      if (e.ctrlKey && e.key === "o") {
-        e.preventDefault();
-        document.getElementById("hidden-file-input").click();
-        return;
-      }
+
+      if (isInput) return; // Don't steal input focus
+
+      if (e.ctrlKey && e.key === "w") { e.preventDefault(); if (state.activeTabId) TabManager.remove(state.activeTabId); return; }
+      if (e.ctrlKey && e.key === "Tab" && !e.shiftKey) { e.preventDefault(); TabManager.activateNext(); return; }
+      if (e.ctrlKey && e.shiftKey && e.key === "Tab") { e.preventDefault(); TabManager.activatePrev(); return; }
+      if (e.ctrlKey && e.key === "d") { e.preventDefault(); ThemeManager.toggle(); return; }
+      if (e.ctrlKey && e.key === "o") { e.preventDefault(); document.getElementById("hidden-file-input").click(); return; }
+      if (e.ctrlKey && e.shiftKey && e.key === "S") { e.preventDefault(); document.getElementById("btn-source-view")?.click(); return; }
+      if (e.ctrlKey && e.key === "\\") { e.preventDefault(); Outline.toggle(); return; }
     });
   },
 };
@@ -2383,7 +2804,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Welcome
   const theme = ThemeManager._getEffective();
   console.log(
-    `%c🐧 SeeMD %cv${"1.0.0"}%c ready` +
+    `%c🐧 SeeMD %cv1.1.0%c ready` +
     `\n%c  ${state.tabs.length} tabs | ${state.wsl.distro} | ${theme} theme`,
     "font-size:1.2em;font-weight:700;color:#4a9eff;",
     "font-size:0.9em;color:#8b949e;",
