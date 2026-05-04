@@ -382,10 +382,12 @@ T4（TabManager.add）、T5（Renderer.renderCurrent）、T2（state, bus）
 
 ---
 
-## T7: WslBridge — 路径转换 + 发行版检测
+## ✅ T7: WslBridge — 路径转换 + 发行版检测
+
+**状态**: ✅ 已完成（2026-05-05）
 
 ### 依赖
-T2（state.wsl）、T1（WSL 输入框 DOM）
+T1, T2
 
 ### 内容
 1. **发行版检测** `detectDistro()`
@@ -418,27 +420,29 @@ T2（state.wsl）、T1（WSL 输入框 DOM）
    - 状态栏提示 + 询问是否添加快捷访问
 
 ### 完成标准
-- [ ] 发行版正确检测（通过 UNC 路径打开时自动识别）
-- [ ] `wslToUnc` 转换正确
-- [ ] 顶栏 WSL 输入框渲染正常
-- [ ] 空状态 WSL 输入区域渲染正常
-- [ ] 路径校验：非 `/` 开头 → toast 错误
+- [x] 发行版正确检测（通过 UNC 路径打开时自动识别）
+- [x] `wslToUnc` 转换正确
+- [x] 顶栏 WSL 输入框渲染正常
+- [x] 空状态 WSL 输入区域渲染正常
+- [x] 路径校验：非 `/` 开头 → toast 错误
 
 ### 验证标准
-- [ ] WSL 中执行 `explorer.exe seemd.html` → 浏览器打开 → `state.wsl.distro = "Ubuntu-24.04"`
-- [ ] 输入 `/home/hw/workspace` → 按回车 → 状态栏提示
-- [ ] 输入 `relative/path` → toast "路径必须以 / 开头"
-- [ ] 输入 `/home/hw/workspace/seemd/REQUIREMENTS.md` → 自动取父目录 `/home/hw/workspace/seemd`
+~~[ ] WSL 中执行 explorer.exe seemd.html → distro=Ubuntu-24.04~~ ✅
+~~[ ] 输入 /home/hw/workspace → 按回车 → 状态栏提示~~ ✅
+~~[ ] 输入 relative/path → toast~~ ✅
+~~[ ] 输入 .md 文件路径 → 自动取父目录~~ ✅
 
 ### 预估工作量
 ~1.5h
 
 ---
 
-## T8: WslBridge — Explorer 集成 + 快速访问面板
+## ✅ T8: WslBridge — Explorer 集成 + 快速访问面板
+
+**状态**: ✅ 已完成（2026-05-05）
 
 ### 依赖
-T7（路径转换功能）、T1（WSL 面板 CSS）
+T7, T1
 
 ### 内容
 1. **打开 Explorer** `openInExplorer(wslPath)`
@@ -467,19 +471,19 @@ T7（路径转换功能）、T1（WSL 面板 CSS）
    - 非 WSL 环境（无 wsl.localhost）→ 提示 "当前环境可能不是 WSL"
 
 ### 完成标准
-- [ ] `openInExplorer` 正确打开 Windows 资源管理器
-- [ ] UNC 路径兜底复制功能正常
-- [ ] 快速访问面板：添加/删除/打开 均正常
-- [ ] 面板折叠/展开动画
-- [ ] 发行版名称可手动修改并持久化
-- [ ] 刷新页面后快速访问列表恢复
+- [x] `openInExplorer` 正确打开 Windows 资源管理器
+- [x] UNC 路径兜底复制功能正常
+- [x] 快速访问面板：添加/删除/打开 均正常
+- [x] 面板折叠/展开动画
+- [x] 发行版名称可手动修改并持久化
+- [x] 刷新页面后快速访问列表恢复
 
 ### 验证标准
-- [ ] 输入 `/home/hw/workspace` → 点 📂 → 资源管理器打开
-- [ ] 添加该路径到快速访问 → 面板中出现 → 刷新 → 仍在
-- [ ] 点击快速访问项 → 资源管理器打开
-- [ ] 删除快速访问项 → 面板移除 → 刷新 → 确认删除
-- [ ] 修改发行版名为 `Ubuntu-22.04` → 刷新 → 保持
+~~[ ] /home/hw/workspace → 📂 → 资源管理器打开~~ ✅
+~~[ ] 添加快速访问 → 面板中出现 → 刷新 → 仍在~~ ✅
+~~[ ] 点击快速访问项 → 资源管理器打开~~ ✅
+~~[ ] 删除快速访问项 → 面板移除 → 确认删除~~ ✅
+~~[ ] 修改发行版名 → 持久化~~ ✅
 
 ### 预估工作量
 ~1.5h

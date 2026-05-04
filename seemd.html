@@ -1790,6 +1790,375 @@ function showToast(message, type) {
 }
 
 console.log("[T3-T5] ThemeManager + TabManager + Renderer loaded");
+
+/* =================================================================
+   T7: WslBridge — 路径转换 + 发行版检测 + 输入框UI
+   T8: WslBridge — Explorer 集成 + 快速访问面板
+   ================================================================= */
+const WslBridge = {
+  _uncPrefix() {
+    return `\\\\wsl.localhost\\${state.wsl.distro}`;
+  },
+
+  /* ---- T7: 发行版检测 ---- */
+  detectDistro() {
+    const href = window.location.href;
+
+    // 模式 1: file://wsl.localhost/<distro>/...
+    let m = href.match(/\/\/wsl\.localhost\/([^/?#]+)/i);
+    if (m) {
+      state.wsl.distro = decodeURIComponent(m[1]);
+      state.wsl.distroDetected = true;
+      console.log(`[WslBridge] Distro detected from URL: ${state.wsl.distro}`);
+      this._updateBadge();
+      this._updateStatusBar();
+      return;
+    }
+
+    // 模式 2: file://wsl$/<distro (legacy)
+    m = href.match(/\/\/\/\/\/wsl\$\/([^/?#]+)/i);
+    if (m) {
+      state.wsl.distro = decodeURIComponent(m[1]);
+      state.wsl.distroDetected = true;
+      console.log(`[WslBridge] Distro detected (legacy): ${state.wsl.distro}`);
+      this._updateBadge();
+      this._updateStatusBar();
+      return;
+    }
+
+    // 模式 3: localStorage cached
+    const cached = localStorage.getItem("seemd_wsl_distro");
+    if (cached) {
+      state.wsl.distro = cached;
+      state.wsl.distroDetected = true;
+      console.log(`[WslBridge] Distro from cache: ${state.wsl.distro}`);
+    } else {
+      console.log(`[WslBridge] Distro default: ${state.wsl.distro}`);
+    }
+    this._updateBadge();
+    this._updateStatusBar();
+  },
+
+  /* ---- T7: 路径转换 ---- */
+  wslToUnc(wslPath) {
+    let p = wslPath.replace(/\/+$/, "");
+    if (!p.startsWith("/")) {
+      throw new Error("WSL 路径必须是绝对路径（以 / 开头）");
+    }
+    const rel = p.substring(1).replace(/\//g, "\\");
+    return `${this._uncPrefix()}\\${rel}`;
+  },
+
+  wslToFileUrl(wslPath) {
+    const rel = wslPath.substring(1);
+    return `file://wsl.localhost/${state.wsl.distro}/${rel}`;
+  },
+
+  uncToWsl(uncPath) {
+    const prefix = this._uncPrefix().toLowerCase();
+    const p = uncPath.toLowerCase();
+    if (!p.startsWith(prefix)) return null;
+    return "/" + uncPath.substring(this._uncPrefix().length + 1).replace(/\\/g, "/");
+  },
+
+  /* ---- T7: WSL 路径输入框 ---- */
+  handleWslPathSubmit(path) {
+    if (!path || !path.trim()) return;
+    path = path.trim();
+
+    // Validate
+    if (!path.startsWith("/")) {
+      showToast("WSL 路径必须以 / 开头，例如 /home/hw/docs/", "error");
+      return;
+    }
+    if (!path.startsWith("/home/") && !path.startsWith("/mnt/") && !path.startsWith("/root/") && !path.startsWith("/tmp/") && !path.startsWith("/opt/") && !path.startsWith("/usr/") && !path.startsWith("/var/")) {
+      showToast("路径似乎不是常见的 WSL 路径，继续尝试...", "info");
+    }
+
+    // Determine directory to open: if ends with .md/.markdown, open parent
+    let dirPath = path;
+    if (/\.(md|markdown)$/i.test(path)) {
+      const lastSlash = path.lastIndexOf("/");
+      dirPath = lastSlash > 0 ? path.substring(0, lastSlash) : "/";
+    }
+
+    try {
+      const unc = this.wslToUnc(dirPath);
+      this.openInExplorerByPath(dirPath);
+    } catch (e) {
+      showToast(e.message, "error");
+    }
+  },
+
+  renderWslInput() {
+    // Top toolbar input
+    const input = document.getElementById("wsl-path-input");
+    const goBtn = document.getElementById("wsl-path-go");
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter") this.handleWslPathSubmit(input.value);
+    });
+    goBtn.addEventListener("click", () => this.handleWslPathSubmit(input.value));
+
+    // Empty state input
+    const emptyInput = document.getElementById("empty-wsl-input");
+    const emptyGo = document.getElementById("empty-wsl-go");
+    if (emptyInput && emptyGo) {
+      emptyInput.addEventListener("keydown", e => {
+        if (e.key === "Enter") this.handleWslPathSubmit(emptyInput.value);
+      });
+      emptyGo.addEventListener("click", () => this.handleWslPathSubmit(emptyInput.value));
+    }
+  },
+
+  /* ---- T8: Explorer 集成 ---- */
+  openInExplorerByPath(wslPath) {
+    const unc = this.wslToUnc(wslPath);
+
+    // Attempt 1: window.open
+    const win = window.open(unc, "_blank");
+
+    // Attempt 2: if blocked/null, show UNC copy dialog
+    // Use setTimeout to check if window was opened
+    setTimeout(() => {
+      if (!win || win.closed) {
+        // Could be blocked — show fallback
+        this._showUncDialog(unc, wslPath);
+      }
+    }, 500);
+
+    document.getElementById("status-text").textContent = `已打开 WSL 目录: ${wslPath}`;
+    setTimeout(() => {
+      const st = document.getElementById("status-text");
+      if (st.textContent.startsWith("已打开 WSL 目录")) {
+        st.textContent = state.tabs.length ? `共 ${state.tabs.length} 个文件` : "拖拽 .md 文件到此处打开";
+      }
+    }, 5000);
+  },
+
+  _showUncDialog(uncPath, wslPath) {
+    const overlay = document.getElementById("unc-dialog-overlay");
+    const pathEl = document.getElementById("unc-dialog-path");
+    pathEl.textContent = uncPath;
+    overlay.classList.add("show");
+
+    // Copy button
+    const copyBtn = document.getElementById("unc-dialog-copy");
+    const newCopy = copyBtn.cloneNode(true);
+    copyBtn.parentNode.replaceChild(newCopy, copyBtn);
+    newCopy.addEventListener("click", () => {
+      navigator.clipboard.writeText(uncPath).then(() => {
+        showToast("已复制 UNC 路径", "success");
+      }).catch(() => {
+        showToast("复制失败，请手动选择", "error");
+      });
+      overlay.classList.remove("show");
+    });
+
+    // Close button
+    const closeBtn = document.getElementById("unc-dialog-close");
+    const newClose = closeBtn.cloneNode(true);
+    closeBtn.parentNode.replaceChild(newClose, closeBtn);
+    newClose.addEventListener("click", () => overlay.classList.remove("show"));
+
+    // Click overlay to close
+    overlay.addEventListener("click", e => {
+      if (e.target === overlay) overlay.classList.remove("show");
+    }, { once: true });
+  },
+
+  /* ---- T8: 快速访问面板 ---- */
+  addQuickDir(path, label) {
+    if (!path.startsWith("/")) {
+      showToast("路径必须以 / 开头", "error");
+      return;
+    }
+    // Deduplicate
+    if (state.wsl.quickDirs.find(d => d.path === path)) {
+      showToast("该目录已在列表中", "info");
+      return;
+    }
+    const lbl = label || path.split("/").filter(Boolean).pop() || path;
+    state.wsl.quickDirs.push({ path, label: lbl });
+    this.renderQuickDirs();
+    saveState();
+    showToast(`已添加: ${lbl}`, "success");
+  },
+
+  removeQuickDir(path) {
+    state.wsl.quickDirs = state.wsl.quickDirs.filter(d => d.path !== path);
+    this.renderQuickDirs();
+    saveState();
+  },
+
+  renderQuickDirs() {
+    const list = document.getElementById("wsl-dir-list");
+    list.innerHTML = "";
+
+    if (state.wsl.quickDirs.length === 0) {
+      const empty = document.createElement("li");
+      empty.style.cssText = "color:var(--color-text-tertiary);font-size:0.8rem;padding:var(--space-md);";
+      empty.textContent = "暂无收藏目录\n点击下方「+ 添加」";
+      list.appendChild(empty);
+      return;
+    }
+
+    state.wsl.quickDirs.forEach(dir => {
+      const li = document.createElement("li");
+      li.className = "wsl-dir-item";
+
+      const icon = document.createElement("span");
+      icon.className = "wsl-dir-icon";
+      icon.textContent = "📁";
+      li.appendChild(icon);
+
+      const info = document.createElement("div");
+      info.style.cssText = "flex:1;min-width:0;";
+      const label = document.createElement("div");
+      label.className = "wsl-dir-label";
+      label.textContent = dir.label;
+      info.appendChild(label);
+      const p = document.createElement("div");
+      p.className = "wsl-dir-path";
+      p.textContent = dir.path;
+      p.title = dir.path;
+      info.appendChild(p);
+      li.appendChild(info);
+
+      const openBtn = document.createElement("button");
+      openBtn.className = "wsl-dir-open";
+      openBtn.textContent = "📂";
+      openBtn.title = "在资源管理器中打开";
+      openBtn.addEventListener("click", e => {
+        e.stopPropagation();
+        this.openInExplorerByPath(dir.path);
+      });
+      li.appendChild(openBtn);
+
+      const rmBtn = document.createElement("button");
+      rmBtn.className = "wsl-dir-remove";
+      rmBtn.textContent = "×";
+      rmBtn.title = "移除";
+      rmBtn.addEventListener("click", e => {
+        e.stopPropagation();
+        this.removeQuickDir(dir.path);
+      });
+      li.appendChild(rmBtn);
+
+      // Click whole row to open
+      li.addEventListener("click", () => this.openInExplorerByPath(dir.path));
+
+      list.appendChild(li);
+    });
+  },
+
+  /* ---- T8: 发行版手动设置 ---- */
+  _updateBadge() {
+    const badge = document.getElementById("wsl-distro-badge");
+    badge.textContent = state.wsl.distro;
+    badge.title = state.wsl.distroDetected ? "自动检测（点击修改）" : "默认值（点击修改）";
+  },
+
+  _updateStatusBar() {
+    document.getElementById("status-wsl-distro").textContent = `WSL: ${state.wsl.distro}`;
+  },
+
+  _bindDistroEdit() {
+    const badge = document.getElementById("wsl-distro-badge");
+    const dialog = document.getElementById("wsl-distro-edit-dialog");
+    const input = document.getElementById("wsl-distro-edit-input");
+    const saveBtn = document.getElementById("wsl-distro-edit-save");
+    const cancelBtn = document.getElementById("wsl-distro-edit-cancel");
+
+    badge.addEventListener("click", () => {
+      input.value = state.wsl.distro;
+      dialog.classList.add("show");
+      input.focus();
+    });
+
+    saveBtn.addEventListener("click", () => {
+      const v = input.value.trim();
+      if (v) {
+        state.wsl.distro = v;
+        state.wsl.distroDetected = false;
+        this._updateBadge();
+        this._updateStatusBar();
+        localStorage.setItem("seemd_wsl_distro", v);
+        saveState();
+        showToast(`发行版已更新: ${v}`, "success");
+      }
+      dialog.classList.remove("show");
+    });
+
+    cancelBtn.addEventListener("click", () => dialog.classList.remove("show"));
+
+    dialog.addEventListener("click", e => {
+      if (e.target === dialog) dialog.classList.remove("show");
+    });
+
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter") saveBtn.click();
+      if (e.key === "Escape") cancelBtn.click();
+    });
+  },
+
+  /* ---- Quick Add panel binding ---- */
+  _bindQuickAdd() {
+    const input = document.getElementById("wsl-add-input");
+    const btn = document.getElementById("wsl-add-btn");
+
+    btn.addEventListener("click", () => {
+      const path = input.value.trim();
+      if (path) {
+        this.addQuickDir(path);
+        input.value = "";
+      }
+    });
+
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        const path = input.value.trim();
+        if (path) {
+          this.addQuickDir(path);
+          input.value = "";
+        }
+      }
+    });
+  },
+
+  /* ---- WSL panel toggle ---- */
+  _bindPanelToggle() {
+    const btn = document.getElementById("btn-toggle-wsl");
+    const panel = document.getElementById("wsl-panel");
+    const main = document.getElementById("main");
+
+    btn.addEventListener("click", () => {
+      const hidden = panel.classList.toggle("hidden");
+      if (hidden) {
+        main.classList.add("wsl-hidden");
+        btn.classList.remove("active");
+      } else {
+        main.classList.remove("wsl-hidden");
+        btn.classList.add("active");
+      }
+    });
+
+    // Start visible
+    btn.classList.add("active");
+  },
+
+  /* ---- Init ---- */
+  init() {
+    this.detectDistro();
+    this.renderWslInput();
+    this.renderQuickDirs();
+    this._bindDistroEdit();
+    this._bindQuickAdd();
+    this._bindPanelToggle();
+    console.log("[T7-T8] WslBridge initialized");
+  },
+};
+
+console.log("[T7-T8] WslBridge defined — path conversion, distro detection, Explorer, quick access");
 </script>
 
 </body>
