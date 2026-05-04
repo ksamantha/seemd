@@ -2159,6 +2159,226 @@ const WslBridge = {
 };
 
 console.log("[T7-T8] WslBridge defined — path conversion, distro detection, Explorer, quick access");
+
+/* =================================================================
+   T6: FileHandler — 拖拽读取 + 文件校验 + 按钮选择
+   ================================================================= */
+const FileHandler = {
+  init() {
+    // Document-level drag events
+    let dragDepth = 0;
+    const overlay = document.getElementById("drop-overlay");
+
+    document.addEventListener("dragenter", e => {
+      e.preventDefault();
+      dragDepth++;
+      if (dragDepth === 1) overlay.classList.add("active");
+    });
+
+    document.addEventListener("dragover", e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    });
+
+    document.addEventListener("dragleave", e => {
+      dragDepth--;
+      if (dragDepth <= 0) {
+        dragDepth = 0;
+        overlay.classList.remove("active");
+      }
+    });
+
+    document.addEventListener("drop", e => {
+      e.preventDefault();
+      dragDepth = 0;
+      overlay.classList.remove("active");
+      this._handleFiles(e.dataTransfer.files);
+    });
+
+    // Click-to-open buttons
+    const fileInput = document.getElementById("hidden-file-input");
+    fileInput.addEventListener("change", () => {
+      this._handleFiles(fileInput.files);
+      fileInput.value = "";
+    });
+
+    const triggerOpen = () => fileInput.click();
+    document.getElementById("btn-open-file").addEventListener("click", triggerOpen);
+    const altBtn = document.getElementById("btn-open-file-alt");
+    if (altBtn) altBtn.addEventListener("click", triggerOpen);
+
+    console.log("[T6] FileHandler initialized");
+  },
+
+  _handleFiles(files) {
+    if (!files || files.length === 0) return;
+
+    const mdFiles = [];
+    for (const f of files) {
+      if (this._isMarkdown(f)) {
+        mdFiles.push(f);
+      }
+    }
+
+    if (mdFiles.length === 0) return; // silently ignore non-md
+
+    // Read all files in parallel
+    let loaded = 0;
+    mdFiles.forEach(file => {
+      this._readFile(file).then(({ name, content, path }) => {
+        // > 2MB reject
+        if (content.length > 2 * 1024 * 1024) {
+          showToast(`文件过大 (${(content.length / 1024 / 1024).toFixed(1)}MB): 已跳过 ${name}`, "error");
+          return;
+        }
+        if (content.length > 500 * 1024) {
+          showToast(`文件较大 (${(content.length / 1024).toFixed(0)}KB): ${name}`, "info");
+        }
+        TabManager.add(name, content, path);
+        loaded++;
+        document.getElementById("status-tab-count").textContent = `共 ${state.tabs.length} 个文件`;
+        document.getElementById("status-text").textContent =
+          state.tabs.length ? `共 ${state.tabs.length} 个文件` : "拖拽 .md 文件到此处打开";
+      }).catch(err => {
+        showToast(`无法读取: ${file.name}`, "error");
+        console.error("[FileHandler]", err);
+      });
+    });
+  },
+
+  _readFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({
+        name: file.name,
+        content: reader.result,
+        path: file.path || file.webkitRelativePath || file.name,
+      });
+      reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+      reader.readAsText(file);
+    });
+  },
+
+  _isMarkdown(file) {
+    return /\.(md|markdown)$/i.test(file.name);
+  },
+};
+
+/* =================================================================
+   T9: 组装入口 — App.init() + 事件编排 + 底栏更新
+   ================================================================= */
+const App = {
+  init() {
+    console.log("[App] Initializing SeeMD...");
+
+    // 1. Load saved state
+    const restored = loadState();
+    console.log(`[App] State ${restored ? "restored" : "fresh"}`);
+
+    // 2. WslBridge (must run before renderQuickDirs)
+    WslBridge.init();
+
+    // 3. ThemeManager
+    ThemeManager.init();
+
+    // 4. Renderer
+    Renderer.init();
+
+    // 5. Source view toggle button
+    const srcBtn = document.getElementById("btn-source-view");
+    srcBtn.addEventListener("click", () => {
+      state.viewMode = state.viewMode === "source" ? "render" : "source";
+      srcBtn.textContent = state.viewMode === "source" ? "📝" : "📄";
+      srcBtn.title = state.viewMode === "source" ? "渲染视图" : "源码视图";
+      if (state.activeTabId) Renderer.renderCurrent();
+      saveState();
+    });
+    // Apply saved view mode
+    if (state.viewMode === "source") {
+      srcBtn.textContent = "📝";
+      srcBtn.title = "渲染视图";
+    }
+
+    // 6. Restore tabs or show empty state
+    if (restored && state.tabs.length > 0) {
+      TabManager.restoreTabs();
+      if (state.activeTabId) Renderer.renderCurrent();
+    }
+    // Empty state visibility handled by TabManager._render()
+
+    // 7. FileHandler
+    FileHandler.init();
+
+    // 8. Keyboard shortcuts
+    this._bindKeyboard();
+
+    // 9. Status bar initial state
+    document.getElementById("status-tab-count").textContent = `共 ${state.tabs.length} 个文件`;
+    document.getElementById("status-text").textContent =
+      state.tabs.length ? `共 ${state.tabs.length} 个文件` : "拖拽 .md 文件到此处打开";
+
+    // 10. Listen for events
+    bus.on("tab:countChanged", data => {
+      document.getElementById("status-tab-count").textContent = `共 ${data.count} 个文件`;
+    });
+    bus.on("tab:activated", ({ tabId }) => {
+      Renderer.render(tabId);
+      const tab = state.tabs.find(t => t.id === tabId);
+      if (tab) {
+        document.getElementById("status-text").textContent = `当前: ${tab.name}`;
+        setTimeout(() => {
+          const st = document.getElementById("status-text");
+          if (st.textContent === `当前: ${tab.name}`) {
+            st.textContent = `共 ${state.tabs.length} 个文件`;
+          }
+        }, 3000);
+      }
+    });
+    bus.on("tab:removed", () => {
+      document.getElementById("status-tab-count").textContent = `共 ${state.tabs.length} 个文件`;
+    });
+
+    console.log("[T9] App initialized — SeeMD ready");
+  },
+
+  _bindKeyboard() {
+    document.addEventListener("keydown", e => {
+      // Ctrl+W: close tab
+      if (e.ctrlKey && e.key === "w") {
+        e.preventDefault();
+        if (state.activeTabId) TabManager.remove(state.activeTabId);
+        return;
+      }
+      // Ctrl+Tab: next tab
+      if (e.ctrlKey && e.key === "Tab" && !e.shiftKey) {
+        e.preventDefault();
+        TabManager.activateNext();
+        return;
+      }
+      // Ctrl+Shift+Tab: prev tab
+      if (e.ctrlKey && e.shiftKey && e.key === "Tab") {
+        e.preventDefault();
+        TabManager.activatePrev();
+        return;
+      }
+      // Ctrl+D: toggle theme
+      if (e.ctrlKey && e.key === "d") {
+        e.preventDefault();
+        ThemeManager.toggle();
+        return;
+      }
+      // Ctrl+O: open file
+      if (e.ctrlKey && e.key === "o") {
+        e.preventDefault();
+        document.getElementById("hidden-file-input").click();
+        return;
+      }
+    });
+  },
+};
+
+// Boot
+document.addEventListener("DOMContentLoaded", () => App.init());
 </script>
 
 </body>
