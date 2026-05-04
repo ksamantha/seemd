@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SeeMD</title>
+<!-- marked.js CDN — Phase 1 核心渲染引擎 -->
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<style>
+/* ================================================================
+   SeeMD — CSS 变量体系
+   ================================================================ */
+:root {
+  /* 颜色 — 亮色 */
+  --color-bg:             #ffffff;
+  --color-bg-secondary:   #f6f8fa;
+  --color-bg-tertiary:    #f0f2f5;
+  --color-text:           #1a1a2e;
+  --color-text-secondary: #656d76;
+  --color-text-tertiary:  #8b949e;
+  --color-border:         #d0d7de;
+  --color-border-light:   #e8ecf0;
+  --color-accent:         #4a9eff;
+  --color-accent-hover:   #3a8eef;
+  --color-accent-soft:    #ddf4ff;
+  --color-accent-muted:   rgba(74, 158, 255, 0.12);
+
+  /* 排版 */
+  --font-sans:   -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-serif:  "Georgia", "Noto Serif", "Times New Roman", serif;
+  --font-mono:   ui-monospace, "Cascadia Code", "Fira Code", "JetBrains Mono", "SF Mono", Consolas, monospace;
+  --font-size:   16px;
+  --line-height: 1.7;
+  --content-width: 800px;
+
+  /* 间距 */
+  --space-xs:  4px;
+  --space-sm:  8px;
+  --space-md:  16px;
+  --space-lg:  24px;
+  --space-xl:  32px;
+  --space-2xl: 48px;
+
+  /* 圆角 */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.06);
+  --shadow-md: 0 3px 8px rgba(0,0,0,0.10);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.12);
+
+  /* 代码块 */
+  --color-code-bg:       #f6f8fa;
+  --color-code-text:     #1a1a2e;
+  --color-code-border:   #e8ecf0;
+  --color-inline-code:   #d63384;
+  --color-inline-code-bg:#f0f0f5;
+
+  /* 表格 */
+  --color-table-border:  #d0d7de;
+  --color-table-stripe:  #f6f8fa;
+  --color-table-header:  #f0f2f5;
+
+  /* 引用块 */
+  --color-blockquote-border: #4a9eff;
+  --color-blockquote-bg:     #f6f8fa;
+
+  /* 链接 */
+  --color-link: #4a9eff;
+
+  /* 搜索 */
+  --color-search-highlight: #ffd33d;
+  --color-search-active:    #ffa500;
+
+  /* 拖拽 */
+  --color-drop-bg: rgba(74, 158, 255, 0.06);
+  --color-drop-border: #4a9eff;
+
+  /* WSL 面板 */
+  --color-wsl-bg:        #f5f9ff;
+  --color-wsl-border:    #d0e0f8;
+  --color-wsl-hover:     #e8f2ff;
+  --color-wsl-badge:     #4a9eff;
+
+  /* Toast */
+  --color-toast-info:    #4a9eff;
+  --color-toast-success: #28a745;
+  --color-toast-error:   #dc3545;
+
+  /* 滚动条 */
+  --color-scrollbar:       #c8ccd0;
+  --color-scrollbar-hover: #a0a4a8;
+  --color-scrollbar-bg:    transparent;
+
+  /* 选择 */
+  --color-selection-bg: rgba(74, 158, 255, 0.2);
+
+  /* 骨架 */
+  --toolbar-h: 44px;
+  --tabbar-h:  36px;
+  --statusbar-h: 28px;
+}
+
+/* 暗色主题 */
+[data-theme="dark"] {
+  --color-bg:             #0d1117;
+  --color-bg-secondary:   #161b22;
+  --color-bg-tertiary:    #21262d;
+  --color-text:           #e6edf3;
+  --color-text-secondary: #8b949e;
+  --color-text-tertiary:  #6e7681;
+  --color-border:         #30363d;
+  --color-border-light:   #21262d;
+  --color-accent:         #58a6ff;
+  --color-accent-hover:   #79c0ff;
+  --color-accent-soft:    #0c2d6b;
+  --color-accent-muted:   rgba(88, 166, 255, 0.15);
+
+  --color-code-bg:        #161b22;
+  --color-code-text:      #e6edf3;
+  --color-code-border:    #30363d;
+  --color-inline-code:    #f778ba;
+  --color-inline-code-bg: #1c2128;
+
+  --color-table-border:   #30363d;
+  --color-table-stripe:   #161b22;
+  --color-table-header:   #21262d;
+  --color-blockquote-border: #58a6ff;
+  --color-blockquote-bg:     #161b22;
+  --color-link: #58a6ff;
+
+  --color-search-highlight: #9e6a03;
+  --color-search-active:    #d29922;
+
+  --color-drop-bg: rgba(88, 166, 255, 0.08);
+  --color-drop-border: #58a6ff;
+
+  --color-wsl-bg:        #161b22;
+  --color-wsl-border:    #30363d;
+  --color-wsl-hover:     #1c2a40;
+  --color-wsl-badge:     #58a6ff;
+
+  --color-scrollbar:       #484f58;
+  --color-scrollbar-hover: #6e7681;
+  --color-selection-bg: rgba(88, 166, 255, 0.25);
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+  --shadow-md: 0 3px 8px rgba(0,0,0,0.4);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.5);
+}
+
+/* ================================================================
+   Reset & Base
+   ================================================================ */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: var(--font-size);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-bg);
+  line-height: var(--line-height);
+  overflow: hidden;
+  height: 100vh;
+}
+
+::selection {
+  background: var(--color-selection-bg);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-scrollbar-bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-scrollbar);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-scrollbar-hover);
+}
+@-moz-document url-prefix() {
+  * { scrollbar-width: thin; scrollbar-color: var(--color-scrollbar) transparent; }
+}
+
+/* ================================================================
+   Grid Layout
+   ================================================================ */
+#app {
+  display: grid;
+  grid-template-rows: var(--toolbar-h) var(--tabbar-h) 1fr var(--statusbar-h);
+  grid-template-columns: 1fr;
+  height: 100vh;
+  overflow: hidden;
+  transition: background 0.2s ease;
+}
+
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 var(--space-md);
+  background: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border);
+  z-index: 10;
+  min-height: var(--toolbar-h);
+}
+
+#tab-bar {
+  display: flex;
+  align-items: stretch;
+  background: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-height: var(--tabbar-h);
+  scrollbar-width: none;
+}
+#tab-bar::-webkit-scrollbar { display: none; }
+
+#main {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  overflow: hidden;
+  transition: grid-template-columns 0.25s ease;
+}
+#main.wsl-hidden {
+  grid-template-columns: 1fr;
+}
+
+#content-wrapper {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-xl) var(--space-md) var(--space-2xl);
+  scroll-behavior: smooth;
+}
+
+#content {
+  max-width: var(--content-width);
+  margin: 0 auto;
+}
+
+#wsl-panel {
+  border-left: 1px solid var(--color-border);
+  background: var(--color-wsl-bg);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+#wsl-panel.hidden {
+  display: none;
+}
+
+#status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-md);
+  background: var(--color-bg-secondary);
+  border-top: 1px solid var(--color-border-light);
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary);
+  min-height: var(--statusbar-h);
+  gap: var(--space-md);
+}
+
+/* ================================================================
+   Toolbar
+   ================================================================ */
+.toolbar-brand {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--color-accent);
+  letter-spacing: -0.3px;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 1rem;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+.toolbar-btn:hover {
+  background: var(--color-bg-tertiary);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+.toolbar-btn.active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.toolbar-btn-text {
+  width: auto;
+  padding: 0 var(--space-sm);
+  font-size: 0.8rem;
+  font-weight: 500;
+  gap: var(--space-xs);
+}
+
+/* WSL 路径输入组 */
+.wsl-input-group {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  border: 1px solid var(--color-wsl-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.wsl-input-group:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent-muted);
+}
+.wsl-input-icon {
+  display: flex;
+  align-items: center;
+  padding-left: var(--space-sm);
+  font-size: 0.85rem;
+  color: var(--color-text-tertiary);
+  user-select: none;
+}
+.wsl-input-group input {
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  padding: 5px var(--space-sm);
+  width: 220px;
+}
+.wsl-input-group input::placeholder {
+  color: var(--color-text-tertiary);
+}
+.wsl-input-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: color 0.15s ease;
+}
+.wsl-input-btn:hover {
+  color: var(--color-accent);
+}
+
+/* ================================================================
+   Tab Bar
+   ================================================================ */
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-md);
+  min-width: 0;
+  max-width: 200px;
+  border-right: 1px solid var(--color-border-light);
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-family: inherit;
+  white-space: nowrap;
+  user-select: none;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.tab:hover {
+  background: var(--color-bg-tertiary);
+  color: var(--color-text);
+}
+.tab.active {
+  background: var(--color-bg);
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+  font-weight: 500;
+}
+.tab.dragging {
+  opacity: 0.4;
+}
+.tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.7rem;
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s;
+  flex-shrink: 0;
+}
+.tab:hover .tab-close,
+.tab.active .tab-close {
+  opacity: 0.6;
+}
+.tab-close:hover {
+  opacity: 1 !important;
+  background: var(--color-border-light);
+}
+
+/* ================================================================
+   Content Typography — GitHub 风格
+   ================================================================ */
+#content h1, #content h2, #content h3,
+#content h4, #content h5, #content h6 {
+  position: relative;
+  margin-top: var(--space-lg);
+  margin-bottom: var(--space-md);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text);
+  scroll-margin-top: 80px;
+}
+#content h1 { font-size: 2em; padding-bottom: 0.3em; border-bottom: 1px solid var(--color-border-light); }
+#content h2 { font-size: 1.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--color-border-light); }
+#content h3 { font-size: 1.25em; }
+#content h4 { font-size: 1em; }
+#content h5 { font-size: 0.875em; }
+#content h6 { font-size: 0.85em; color: var(--color-text-secondary); }
+
+#content h1:first-child,
+#content h2:first-child,
+#content h3:first-child {
+  margin-top: 0;
+}
+
+.anchor {
+  position: absolute;
+  left: -1.2em;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  color: var(--color-text-tertiary);
+  text-decoration: none;
+  font-weight: 400;
+  font-size: 0.85em;
+  transition: opacity 0.15s;
+  padding: 0 4px;
+}
+#content h1:hover .anchor,
+#content h2:hover .anchor,
+#content h3:hover .anchor,
+#content h4:hover .anchor,
+#content h5:hover .anchor,
+#content h6:hover .anchor {
+  opacity: 1;
+}
+.anchor:hover {
+  color: var(--color-accent);
+}
+
+#content p {
+  margin-bottom: var(--space-md);
+}
+
+#content a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+#content a:hover {
+  text-decoration: underline;
+}
+
+#content strong {
+  font-weight: 600;
+}
+
+#content ul, #content ol {
+  padding-left: 2em;
+  margin-bottom: var(--space-md);
+}
+#content li { margin-bottom: var(--space-xs); }
+#content li > ul, #content li > ol { margin-top: var(--space-xs); margin-bottom: 0; }
+#content ul { list-style-type: disc; }
+#content ul ul { list-style-type: circle; }
+#content ul ul ul { list-style-type: square; }
+
+/* 任务列表 */
+#content li.task-list-item {
+  list-style: none;
+  margin-left: -1.5em;
+}
+#content li.task-list-item input[type="checkbox"] {
+  margin-right: 0.5em;
+}
+
+#content blockquote {
+  margin: var(--space-md) 0;
+  padding: var(--space-sm) var(--space-md);
+  border-left: 4px solid var(--color-blockquote-border);
+  background: var(--color-blockquote-bg);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--color-text-secondary);
+}
+#content blockquote > :last-child { margin-bottom: 0; }
+#content blockquote blockquote { margin-left: 0; }
+
+#content hr {
+  height: 1px;
+  border: none;
+  background: var(--color-border);
+  margin: var(--space-lg) 0;
+}
+
+#content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  margin: var(--space-md) 0;
+}
+
+#content mark {
+  background: #fff3b0;
+  color: inherit;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+[data-theme="dark"] #content mark {
+  background: #5c4b1b;
+}
+
+/* ================================================================
+   Code
+   ================================================================ */
+#content code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+#content :not(pre) > code {
+  background: var(--color-inline-code-bg);
+  color: var(--color-inline-code);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+#content pre {
+  margin: var(--space-md) 0;
+  padding: var(--space-md);
+  background: var(--color-code-bg);
+  border: 1px solid var(--color-code-border);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+  line-height: 1.5;
+  font-size: 0.875em;
+}
+
+#content pre code {
+  background: none !important;
+  color: var(--color-code-text);
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  white-space: pre;
+}
+
+/* 源码视图 */
+#content.source-view {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  line-height: 1.6;
+  background: var(--color-bg-secondary);
+  padding: var(--space-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  max-width: none;
+  counter-reset: source-line;
+}
+#content.source-view .source-line {
+  display: block;
+  padding-left: 3.5em;
+  position: relative;
+}
+#content.source-view .source-line::before {
+  counter-increment: source-line;
+  content: counter(source-line);
+  position: absolute;
+  left: 0;
+  width: 2.8em;
+  text-align: right;
+  color: var(--color-text-tertiary);
+  user-select: none;
+  font-size: 0.85em;
+}
+
+/* ================================================================
+   Tables
+   ================================================================ */
+#content table {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  margin: var(--space-md) 0;
+  font-size: 0.9em;
+  display: block;
+  overflow-x: auto;
+}
+#content thead {
+  background: var(--color-table-header);
+}
+#content th {
+  font-weight: 600;
+  text-align: left;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-table-border);
+  white-space: nowrap;
+}
+#content td {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-table-border);
+}
+#content tbody tr:nth-child(even) {
+  background: var(--color-table-stripe);
+}
+.table-wrapper {
+  overflow-x: auto;
+  margin: var(--space-md) 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+}
+.table-wrapper table {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+/* ================================================================
+   WSL Panel
+   ================================================================ */
+.wsl-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md);
+  font-weight: 600;
+  font-size: 0.85rem;
+  border-bottom: 1px solid var(--color-wsl-border);
+  gap: var(--space-sm);
+}
+.wsl-panel-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.wsl-distro-badge {
+  font-size: 0.7rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--color-wsl-badge);
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.wsl-distro-badge:hover {
+  opacity: 0.85;
+}
+
+.wsl-dir-list {
+  list-style: none;
+  padding: var(--space-sm);
+  flex: 1;
+  overflow-y: auto;
+}
+.wsl-dir-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  cursor: default;
+  transition: background 0.12s;
+  font-size: 0.8rem;
+}
+.wsl-dir-item:hover {
+  background: var(--color-wsl-hover);
+}
+.wsl-dir-icon { font-size: 0.9rem; flex-shrink: 0; }
+.wsl-dir-label {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wsl-dir-path {
+  color: var(--color-text-tertiary);
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.wsl-dir-open,
+.wsl-dir-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.75rem;
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s;
+  flex-shrink: 0;
+}
+.wsl-dir-item:hover .wsl-dir-open,
+.wsl-dir-item:hover .wsl-dir-remove {
+  opacity: 0.6;
+}
+.wsl-dir-open:hover,
+.wsl-dir-remove:hover {
+  opacity: 1 !important;
+  background: var(--color-border-light);
+}
+
+.wsl-add-dir {
+  display: flex;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--color-wsl-border);
+}
+.wsl-add-dir input {
+  flex: 1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.wsl-add-dir input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.wsl-add-dir input::placeholder {
+  color: var(--color-text-tertiary);
+}
+.wsl-add-btn {
+  padding: 4px 12px;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.wsl-add-btn:hover {
+  background: var(--color-accent-hover);
+}
+
+/* 发行版编辑弹窗 */
+.wsl-distro-edit {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: 100;
+  display: none;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 280px;
+}
+.wsl-distro-edit.show {
+  display: flex;
+}
+.wsl-distro-edit h3 {
+  font-size: 0.95rem;
+}
+.wsl-distro-edit input {
+  padding: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+.wsl-distro-edit input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.wsl-distro-edit-btns {
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: flex-end;
+}
+.wsl-distro-edit-btns button {
+  padding: 6px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  cursor: pointer;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+.wsl-distro-edit-btns button.primary {
+  background: var(--color-accent);
+  color: #fff;
+  border-color: var(--color-accent);
+}
+
+/* ================================================================
+   Drop Overlay
+   ================================================================ */
+#drop-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  border: 4px dashed transparent;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  z-index: 9999;
+}
+#drop-overlay.active {
+  opacity: 1;
+  border-color: var(--color-drop-border);
+  background: var(--color-drop-bg);
+}
+
+/* ================================================================
+   Empty State
+   ================================================================ */
+#empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+  padding: var(--space-2xl);
+  gap: var(--space-md);
+  user-select: none;
+}
+.empty-icon {
+  font-size: 4rem;
+  opacity: 0.3;
+  margin-bottom: var(--space-sm);
+}
+#empty-state h2 {
+  font-size: 1.4rem;
+  font-weight: 600;
+  color: var(--color-text);
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+#empty-state p {
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+  margin: 0;
+}
+.empty-hint {
+  font-size: 0.8rem !important;
+  color: var(--color-text-tertiary) !important;
+}
+.empty-wsl-section {
+  margin-top: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  border: 1px dashed var(--color-wsl-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-wsl-bg);
+}
+.empty-wsl-section p {
+  font-size: 0.85rem !important;
+  color: var(--color-text-secondary) !important;
+}
+.wsl-hint-row {
+  display: flex;
+  gap: var(--space-sm);
+}
+.wsl-hint-row input {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  width: 300px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.wsl-hint-row input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.wsl-hint-row input::placeholder {
+  color: var(--color-text-tertiary);
+}
+.wsl-hint-row button,
+.btn-open-file {
+  padding: var(--space-sm) var(--space-lg);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.wsl-hint-row button:hover,
+.btn-open-file:hover {
+  background: var(--color-accent-hover);
+}
+.btn-open-file {
+  margin-top: var(--space-md);
+}
+
+/* Hide empty state when tabs exist */
+#app.has-tabs #empty-state { display: none; }
+
+/* ================================================================
+   Toast Notifications
+   ================================================================ */
+#toast-container {
+  position: fixed;
+  top: var(--space-md);
+  right: var(--space-md);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
+  font-size: 0.85rem;
+  max-width: 400px;
+  pointer-events: auto;
+  animation: toast-in 0.25s ease, toast-out 0.2s ease 2.8s forwards;
+}
+.toast.error {
+  border-left: 3px solid var(--color-toast-error);
+}
+.toast.success {
+  border-left: 3px solid var(--color-toast-success);
+}
+.toast.info {
+  border-left: 3px solid var(--color-toast-info);
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes toast-out {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(20px); }
+}
+
+/* ================================================================
+   UNC Path Copy Dialog
+   ================================================================ */
+#unc-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.4);
+  z-index: 100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+#unc-dialog-overlay.show {
+  display: flex;
+}
+#unc-dialog {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  box-shadow: var(--shadow-lg);
+  min-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+#unc-dialog h3 {
+  font-size: 0.95rem;
+}
+#unc-dialog-path {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--color-text);
+  word-break: break-all;
+  user-select: all;
+}
+#unc-dialog-btns {
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: flex-end;
+}
+#unc-dialog-btns button {
+  padding: 6px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  cursor: pointer;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  color: var(--color-text);
+}
+#unc-dialog-btns button.primary {
+  background: var(--color-accent);
+  color: #fff;
+  border-color: var(--color-accent);
+}
+
+/* ================================================================
+   Search Bar (Phase 2 CSS, defined now)
+   ================================================================ */
+#search-bar {
+  display: none;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border);
+}
+#search-bar.show {
+  display: flex;
+}
+#search-bar input {
+  flex: 1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 4px var(--space-sm);
+  font-size: 0.85rem;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: inherit;
+}
+#search-bar input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.search-info {
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+.search-nav-btn {
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  width: 26px;
+  height: 26px;
+  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.search-nav-btn:hover { background: var(--color-bg-tertiary); }
+
+/* ================================================================
+   Outline (Phase 2 CSS, defined now)
+   ================================================================ */
+.outline-panel {
+  position: fixed;
+  right: 0;
+  top: calc(var(--toolbar-h) + var(--tabbar-h));
+  bottom: var(--statusbar-h);
+  width: 240px;
+  background: var(--color-bg-secondary);
+  border-left: 1px solid var(--color-border);
+  overflow-y: auto;
+  padding: var(--space-md);
+  z-index: 5;
+  display: none;
+}
+.outline-panel.show {
+  display: block;
+}
+.outline-panel h4 {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.outline-panel ul {
+  list-style: none;
+  padding-left: 0;
+}
+.outline-panel li {
+  margin-bottom: 2px;
+}
+.outline-panel a {
+  display: block;
+  padding: 3px var(--space-sm);
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  transition: all 0.12s;
+}
+.outline-panel a:hover {
+  color: var(--color-text);
+  background: var(--color-bg-tertiary);
+}
+.outline-panel a.active {
+  color: var(--color-accent);
+  border-left-color: var(--color-accent);
+  background: var(--color-accent-muted);
+}
+.outline-h1 { padding-left: 0; }
+.outline-h2 { padding-left: 12px; }
+.outline-h3 { padding-left: 24px; }
+.outline-h4 { padding-left: 36px; font-size: 0.75rem; }
+
+/* ================================================================
+   Responsive
+   ================================================================ */
+@media (max-width: 768px) {
+  #main {
+    grid-template-columns: 1fr;
+  }
+  #wsl-panel {
+    position: fixed;
+    right: 0;
+    top: calc(var(--toolbar-h) + var(--tabbar-h));
+    bottom: var(--statusbar-h);
+    width: 260px;
+    z-index: 20;
+    box-shadow: var(--shadow-lg);
+    transform: translateX(0);
+  }
+  #wsl-panel.hidden {
+    transform: translateX(100%);
+  }
+  .wsl-input-group input {
+    width: 140px;
+  }
+}
+
+@media (max-width: 480px) {
+  :root {
+    --content-width: 100%;
+  }
+  .wsl-input-group {
+    display: none;
+  }
+  #content-wrapper {
+    padding: var(--space-md);
+  }
+}
+
+/* ================================================================
+   Misc
+   ================================================================ */
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- App Root -->
+<div id="app">
+  <!-- Toolbar -->
+  <div id="toolbar">
+    <span class="toolbar-brand">SeeMD</span>
+    <div class="toolbar-spacer"></div>
+    <div class="wsl-input-group" id="wsl-input-group-toolbar">
+      <span class="wsl-input-icon">🐧</span>
+      <input type="text" id="wsl-path-input" placeholder="/home/hw/..." title="粘贴 WSL 路径，按 Enter 打开目录" />
+      <button class="wsl-input-btn" id="wsl-path-go" title="在资源管理器中打开">📂</button>
+    </div>
+    <button class="toolbar-btn" id="btn-open-file" title="打开文件">📂</button>
+    <button class="toolbar-btn" id="btn-source-view" title="源码视图">📄</button>
+    <button class="toolbar-btn" id="btn-toggle-wsl" title="WSL 快速访问">🐧</button>
+    <button class="toolbar-btn" id="btn-toggle-theme" title="切换主题">🌙</button>
+  </div>
+
+  <!-- Tab Bar -->
+  <div id="tab-bar"></div>
+
+  <!-- Main Content + WSL Panel -->
+  <div id="main">
+    <div id="content-wrapper">
+      <div id="content"></div>
+      <!-- Empty State -->
+      <div id="empty-state">
+        <div class="empty-icon">📂</div>
+        <h2>SeeMD</h2>
+        <p>拖拽 Markdown 文件到此处打开</p>
+        <p class="empty-hint">支持 .md / .markdown</p>
+        <div class="empty-wsl-section">
+          <p>🐧 查看 WSL 文件？粘贴 Linux 路径：</p>
+          <div class="wsl-hint-row">
+            <input type="text" id="empty-wsl-input" placeholder="/home/hw/..." />
+            <button id="empty-wsl-go">打开目录</button>
+          </div>
+        </div>
+        <button class="btn-open-file" id="btn-open-file-alt">或点击选择文件</button>
+      </div>
+    </div>
+
+    <!-- WSL Quick Access Panel -->
+    <div id="wsl-panel">
+      <div class="wsl-panel-header">
+        <span class="wsl-panel-title">🐧 WSL 快速访问</span>
+        <span class="wsl-distro-badge" id="wsl-distro-badge" title="点击修改发行版名称">Ubuntu-24.04</span>
+      </div>
+      <ul class="wsl-dir-list" id="wsl-dir-list">
+        <li style="color:var(--color-text-tertiary);font-size:0.8rem;padding:var(--space-md);">
+          暂无收藏目录<br>点击下方「+ 添加」
+        </li>
+      </ul>
+      <div class="wsl-add-dir">
+        <input type="text" id="wsl-add-input" placeholder="/home/hw/..." />
+        <button class="wsl-add-btn" id="wsl-add-btn">+ 添加</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Status Bar -->
+  <div id="status-bar">
+    <span id="status-text">拖拽 .md 文件到此处打开</span>
+    <span id="status-wsl-distro">WSL: Ubuntu-24.04</span>
+    <span id="status-tab-count">0 个文件</span>
+  </div>
+</div>
+
+<!-- Drop Overlay -->
+<div id="drop-overlay"></div>
+
+<!-- UNC Path Dialog -->
+<div id="unc-dialog-overlay">
+  <div id="unc-dialog">
+    <h3>📂 WSL 目录路径</h3>
+    <p style="font-size:0.8rem;color:var(--color-text-secondary);">
+      无法自动打开资源管理器，请复制以下路径：
+    </p>
+    <div id="unc-dialog-path"></div>
+    <ol style="font-size:0.78rem;color:var(--color-text-secondary);padding-left:1.2em;margin:0;">
+      <li>复制上方路径</li>
+      <li>打开 Windows 资源管理器</li>
+      <li>粘贴到地址栏，回车</li>
+    </ol>
+    <div id="unc-dialog-btns">
+      <button id="unc-dialog-close">关闭</button>
+      <button class="primary" id="unc-dialog-copy">📋 复制路径</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div id="toast-container"></div>
+
+<!-- WSL Distro Edit Dialog -->
+<div class="wsl-distro-edit" id="wsl-distro-edit-dialog">
+  <h3>修改 WSL 发行版名称</h3>
+  <input type="text" id="wsl-distro-edit-input" placeholder="例如: Ubuntu-24.04" />
+  <div class="wsl-distro-edit-btns">
+    <button id="wsl-distro-edit-cancel">取消</button>
+    <button class="primary" id="wsl-distro-edit-save">保存</button>
+  </div>
+</div>
+
+<!-- Hidden file input -->
+<input type="file" id="hidden-file-input" accept=".md,.markdown" multiple style="display:none" />
+
+<!-- ================================================================
+     JavaScript — 后续任务逐个添加模块
+     ================================================================ -->
+<script>
+// Placeholder: 后续任务在此添加 JS 模块
+console.log("SeeMD shell loaded — awaiting modules");
+</script>
+
+</body>
+</html>
