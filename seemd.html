@@ -2378,7 +2378,19 @@ const App = {
 };
 
 // Boot
-document.addEventListener("DOMContentLoaded", () => App.init());
+document.addEventListener("DOMContentLoaded", () => {
+  App.init();
+  // Welcome
+  const theme = ThemeManager._getEffective();
+  console.log(
+    `%c🐧 SeeMD %cv${"1.0.0"}%c ready` +
+    `\n%c  ${state.tabs.length} tabs | ${state.wsl.distro} | ${theme} theme`,
+    "font-size:1.2em;font-weight:700;color:#4a9eff;",
+    "font-size:0.9em;color:#8b949e;",
+    "",
+    "color:#656d76;"
+  );
+});
 </script>
 
 </body>
