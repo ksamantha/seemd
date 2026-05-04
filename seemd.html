@@ -1171,6 +1171,12 @@ body {
 .outline-panel li {
   margin-bottom: 2px;
 }
+.outline-panel li > ul {
+  padding-left: 1em;
+}
+.outline-panel li > ul > li > ul {
+  padding-left: 1em;
+}
 .outline-panel a {
   display: block;
   padding: 3px var(--space-sm);
@@ -1727,8 +1733,9 @@ const Renderer = {
     s.onload = () => {
       this._mermaidLoaded = true;
       if (typeof mermaid !== "undefined") mermaid.initialize({ startOnLoad: false, theme: state.theme === "dark" ? "dark" : "default" });
+      // Invalidate cache so re-render includes mermaid diagrams
+      state.tabs.forEach(t => { if (t._cached) t._cached.fresh = false; });
       console.log("[T5] Mermaid loaded");
-      // Re-render current tab to show mermaid diagrams
       if (state.activeTabId) this.render(state.activeTabId);
     };
     s.onerror = () => { this._mermaidLoading = false; console.warn("[T5] Mermaid load failed"); };
@@ -1746,6 +1753,8 @@ const Renderer = {
     auto.src = "https://cdn.jsdelivr.net/npm/katex@0.16/dist/contrib/auto-render.min.js";
     s.onload = () => {
       this._katexLoaded = true;
+      // Invalidate cache so re-render includes rendered math
+      state.tabs.forEach(t => { if (t._cached) t._cached.fresh = false; });
       console.log("[T5] KaTeX loaded");
       if (state.activeTabId) this.render(state.activeTabId);
     };
@@ -1768,10 +1777,12 @@ const Renderer = {
 
     if (state.viewMode === "source") {
       this._renderSource(tab, container);
-    } else {
-      this._renderMarkdown(tab, container);
+      bus.emit("content:rendered", { tabId });
+      return;
     }
-    bus.emit("content:rendered", { tabId });
+
+    this._renderMarkdown(tab, container);
+    // content:rendered is emitted inside _renderMarkdown after sync post-process
   },
 
   renderCurrent() {
@@ -1789,7 +1800,31 @@ const Renderer = {
       const html = marked.parse(tab.content);
       container.innerHTML = html;
       tab._cached = { html, fresh: true };
-      requestAnimationFrame(() => this._postProcess(container, tab));
+
+      // Sync post-process: anchors MUST exist before content:rendered (Outline needs IDs)
+      this._addAnchors(container);
+      this._wrapTables(container);
+      this._lazyImages(container);
+      this._externalLinks(container);
+      this._stripBadHtml(container);
+
+      // Cache sync-processed HTML (without mermaid/katex transforms)
+      tab._cached.html = container.innerHTML;
+      bus.emit("content:rendered", { tabId: tab.id });
+
+      // Async: Mermaid / KaTeX (may trigger re-render on load)
+      requestAnimationFrame(() => {
+        if (tab && this._hasMermaid(tab.content)) {
+          if (!this._mermaidLoaded) this._loadMermaid();
+          else this._renderMermaid(container);
+        }
+        if (tab && this._hasMath(tab.content)) {
+          if (!this._katexLoaded) this._loadKatex();
+          else this._renderKatex(container);
+        }
+        // Update cache with async transforms
+        if (tab && tab._cached) tab._cached.html = container.innerHTML;
+      });
     } catch (e) {
       container.innerHTML = `<p style="color:var(--color-toast-error)">渲染失败: ${e.message}</p>`;
     }
@@ -1805,28 +1840,7 @@ const Renderer = {
     container.innerHTML = html;
   },
 
-  /* ---- Post-process ---- */
-  _postProcess(container, tab) {
-    this._addAnchors(container);
-    this._wrapTables(container);
-    this._lazyImages(container);
-    this._externalLinks(container);
-    this._stripBadHtml(container);
-    // Mermaid / KaTeX
-    if (tab && this._hasMermaid(tab.content)) {
-      if (!this._mermaidLoaded) this._loadMermaid();
-      else this._renderMermaid(container);
-    }
-    if (tab && this._hasMath(tab.content)) {
-      if (!this._katexLoaded) this._loadKatex();
-      else this._renderKatex(container);
-    }
-    // Update cache with post-processed HTML
-    if (tab && tab._cached) {
-      tab._cached.html = container.innerHTML;
-    }
-  },
-
+  /* ---- Post-process helpers (called inline from _renderMarkdown) ---- */
   _renderMermaid(container) {
     if (!this._mermaidLoaded || typeof mermaid === "undefined") return;
     try {
@@ -2727,18 +2741,18 @@ const App = {
     });
     if (state.viewMode === "source") { srcBtn.textContent = "📝"; srcBtn.title = "渲染视图"; }
 
-    // 6. Restore tabs
+    // 6. Phase 2 modules — MUST init before restoring tabs (needs content:rendered listener)
+    Outline.init();
+    Search.init();
+
+    // 7. Restore tabs
     if (restored && state.tabs.length > 0) {
       TabManager.restoreTabs();
       if (state.activeTabId) Renderer.renderCurrent();
     }
 
-    // 7. FileHandler
+    // 8. FileHandler
     FileHandler.init();
-
-    // 8. Phase 2 modules
-    Outline.init();
-    Search.init();
 
     // 9. Keyboard
     this._bindKeyboard();
