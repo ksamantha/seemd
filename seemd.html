@@ -1455,6 +1455,341 @@ function loadState() {
 
 // Ready signal
 console.log("[T2] State + EventBus + Persistence loaded");
+
+/* =================================================================
+   T3: ThemeManager
+   ================================================================= */
+const ThemeManager = {
+  _mediaQuery: null,
+
+  init() {
+    this._mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    this._applyTheme(this._getEffective());
+    this._mediaQuery.addEventListener("change", () => {
+      if (state.theme === "auto") this._applyTheme(this._getEffective());
+    });
+    this._updateButton();
+    document.getElementById("btn-toggle-theme").addEventListener("click", () => this.toggle());
+    console.log("[T3] ThemeManager initialized");
+  },
+
+  _getEffective() {
+    if (state.theme === "auto") return this._mediaQuery.matches ? "dark" : "light";
+    return state.theme;
+  },
+
+  _applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+  },
+
+  setTheme(mode) {
+    state.theme = mode;
+    this._applyTheme(this._getEffective());
+    this._updateButton();
+    saveState();
+    bus.emit("theme:changed", { theme: mode });
+  },
+
+  toggle() {
+    const current = this._getEffective();
+    this.setTheme(current === "dark" ? "light" : "dark");
+  },
+
+  _updateButton() {
+    const btn = document.getElementById("btn-toggle-theme");
+    btn.textContent = this._getEffective() === "dark" ? "☀️" : "🌙";
+    btn.title = this._getEffective() === "dark" ? "切换亮色主题" : "切换暗色主题";
+  },
+};
+
+/* =================================================================
+   T4: TabManager
+   ================================================================= */
+const TabManager = {
+  add(name, content, path) {
+    // Deduplicate: if same name+path exists, just activate
+    const existing = state.tabs.find(t => t.name === name && t.path === (path || ""));
+    if (existing) {
+      this.activate(existing.id);
+      return existing.id;
+    }
+    const id = generateId();
+    state.tabs.push({ id, name, path: path || "", content, _cached: null });
+    this._render();
+    this.activate(id);
+    bus.emit("tab:added", { tab: state.tabs.find(t => t.id === id) });
+    saveState();
+    return id;
+  },
+
+  remove(tabId) {
+    const idx = state.tabs.findIndex(t => t.id === tabId);
+    if (idx === -1) return null;
+    state.tabs.splice(idx, 1);
+    let nextId = null;
+    if (state.tabs.length > 0) {
+      nextId = state.tabs[Math.min(idx, state.tabs.length - 1)].id;
+    }
+    state.activeTabId = nextId;
+    this._render();
+    if (nextId) {
+      bus.emit("tab:activated", { tabId: nextId });
+    } else {
+      document.getElementById("app").classList.remove("has-tabs");
+    }
+    bus.emit("tab:removed", { tabId });
+    bus.emit("tab:countChanged", { count: state.tabs.length });
+    saveState();
+    return nextId;
+  },
+
+  activate(tabId) {
+    if (state.activeTabId === tabId) return;
+    state.activeTabId = tabId;
+    this._render();
+    bus.emit("tab:activated", { tabId });
+    saveState();
+  },
+
+  getActive() {
+    return state.tabs.find(t => t.id === state.activeTabId) || null;
+  },
+
+  activateNext() {
+    if (state.tabs.length < 2) return;
+    const idx = state.tabs.findIndex(t => t.id === state.activeTabId);
+    const next = state.tabs[(idx + 1) % state.tabs.length];
+    this.activate(next.id);
+  },
+
+  activatePrev() {
+    if (state.tabs.length < 2) return;
+    const idx = state.tabs.findIndex(t => t.id === state.activeTabId);
+    const prev = state.tabs[(idx - 1 + state.tabs.length) % state.tabs.length];
+    this.activate(prev.id);
+  },
+
+  reorder(fromIndex, toIndex) {
+    if (fromIndex === toIndex) return;
+    const [moved] = state.tabs.splice(fromIndex, 1);
+    state.tabs.splice(toIndex, 0, moved);
+    this._render();
+    bus.emit("tab:reordered", { tabs: state.tabs });
+    saveState();
+  },
+
+  _render() {
+    const bar = document.getElementById("tab-bar");
+    bar.innerHTML = "";
+
+    state.tabs.forEach((tab, i) => {
+      const el = document.createElement("div");
+      el.className = "tab" + (tab.id === state.activeTabId ? " active" : "");
+      el.title = tab.path || tab.name;
+      el.draggable = true;
+
+      const title = document.createElement("span");
+      title.className = "tab-title";
+      title.textContent = tab.name.length > 30 ? tab.name.slice(0, 28) + "…" : tab.name;
+      el.appendChild(title);
+
+      const close = document.createElement("button");
+      close.className = "tab-close";
+      close.textContent = "×";
+      close.addEventListener("click", e => { e.stopPropagation(); this.remove(tab.id); });
+      el.appendChild(close);
+
+      el.addEventListener("click", () => this.activate(tab.id));
+      el.addEventListener("auxclick", e => { if (e.button === 1) { e.preventDefault(); this.remove(tab.id); } });
+
+      // Drag
+      el.addEventListener("dragstart", e => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(i));
+        el.classList.add("dragging");
+      });
+      el.addEventListener("dragend", () => { el.classList.remove("dragging"); });
+      el.addEventListener("dragover", e => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; });
+      el.addEventListener("drop", e => {
+        e.preventDefault();
+        const from = parseInt(e.dataTransfer.getData("text/plain"), 10);
+        if (!isNaN(from)) this.reorder(from, i);
+      });
+
+      bar.appendChild(el);
+    });
+
+    // Show/hide empty state
+    const app = document.getElementById("app");
+    if (state.tabs.length > 0) {
+      app.classList.add("has-tabs");
+    } else {
+      app.classList.remove("has-tabs");
+    }
+  },
+
+  restoreTabs() {
+    if (state.tabs.length === 0) return;
+    this._render();
+    const toActivate = state.tabs.find(t => t.id === state.activeTabId) || state.tabs[0];
+    this.activate(toActivate.id);
+  },
+};
+
+/* =================================================================
+   T5: Renderer + marked.js
+   ================================================================= */
+const Renderer = {
+  _markedReady: false,
+
+  init() {
+    if (typeof marked !== "undefined") {
+      marked.setOptions({
+        gfm: true,
+        breaks: false,
+        pedantic: false,
+        sanitize: false,
+        smartLists: true,
+        smartypants: true,
+      });
+      this._markedReady = true;
+      console.log("[T5] Renderer initialized (marked.js)");
+    } else {
+      showToast("marked.js 加载失败，请检查网络后刷新页面", "error");
+      console.error("[T5] marked.js not available");
+    }
+  },
+
+  render(tabId) {
+    const tab = state.tabs.find(t => t.id === tabId);
+    if (!tab) return;
+
+    const container = document.getElementById("content");
+
+    // Use cache
+    if (tab._cached && state.viewMode === "render") {
+      container.className = "";
+      container.innerHTML = tab._cached.html;
+      bus.emit("content:rendered", { tabId });
+      return;
+    }
+
+    if (state.viewMode === "source") {
+      this._renderSource(tab, container);
+    } else {
+      this._renderMarkdown(tab, container);
+    }
+
+    bus.emit("content:rendered", { tabId });
+  },
+
+  renderCurrent() {
+    if (state.activeTabId) this.render(state.activeTabId);
+  },
+
+  _renderMarkdown(tab, container) {
+    if (!this._markedReady) {
+      container.innerHTML = `<p style="color:var(--color-toast-error)">marked.js 未就绪</p>`;
+      return;
+    }
+    try {
+      container.className = "";
+      const html = marked.parse(tab.content);
+      container.innerHTML = html;
+      // Cache
+      tab._cached = { html };
+      // Post-process
+      requestAnimationFrame(() => this._postProcess(container));
+    } catch (e) {
+      container.innerHTML = `<p style="color:var(--color-toast-error)">渲染失败: ${e.message}</p>`;
+    }
+  },
+
+  _renderSource(tab, container) {
+    container.className = "source-view";
+    const lines = tab.content.split("\n");
+    const html = lines.map(line => {
+      const escaped = line
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      return `<span class="source-line">${escaped || "&nbsp;"}</span>`;
+    }).join("\n");
+    container.innerHTML = html;
+  },
+
+  _postProcess(container) {
+    this._addAnchors(container);
+    this._wrapTables(container);
+    this._lazyImages(container);
+    this._externalLinks(container);
+    this._stripBadHtml(container);
+  },
+
+  _addAnchors(container) {
+    container.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach(h => {
+      if (h.id) return; // already done
+      const id = h.textContent
+        .toLowerCase()
+        .replace(/[^\w\u4e00-\u9fff]+/g, "-")
+        .replace(/(^-|-$)/g, "")
+        .replace(/-+/g, "-")
+        || "heading";
+      h.id = id;
+      const a = document.createElement("a");
+      a.className = "anchor";
+      a.href = `#${id}`;
+      a.textContent = "#";
+      h.prepend(a);
+    });
+  },
+
+  _wrapTables(container) {
+    container.querySelectorAll("table").forEach(table => {
+      if (table.parentElement?.classList.contains("table-wrapper")) return;
+      const wrapper = document.createElement("div");
+      wrapper.className = "table-wrapper";
+      table.parentNode.insertBefore(wrapper, table);
+      wrapper.appendChild(table);
+    });
+  },
+
+  _lazyImages(container) {
+    container.querySelectorAll("img").forEach(img => {
+      if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy");
+    });
+  },
+
+  _externalLinks(container) {
+    container.querySelectorAll("a[href^=\"http\"]").forEach(a => {
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", "noopener noreferrer");
+    });
+  },
+
+  _stripBadHtml(container) {
+    ["script", "iframe", "object", "embed", "form"].forEach(tag => {
+      container.querySelectorAll(tag).forEach(el => el.remove());
+    });
+  },
+};
+
+/* =================================================================
+   Toast helper (needed by T5+)
+   ================================================================= */
+function showToast(message, type) {
+  type = type || "info";
+  const c = document.getElementById("toast-container");
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  c.appendChild(el);
+  el.addEventListener("animationend", e => {
+    if (e.animationName === "toast-out") el.remove();
+  });
+}
+
+console.log("[T3-T5] ThemeManager + TabManager + Renderer loaded");
 </script>
 
 </body>
