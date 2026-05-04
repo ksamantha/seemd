@@ -111,10 +111,12 @@ T1: CSS 变量 + 布局骨架 ────────────────�
 
 ---
 
-## T2: State + EventBus
+## ✅ T2: State + EventBus
+
+**状态**: ✅ 已完成（2026-05-05）
 
 ### 依赖
-T1（需要 DOM 就位，但纯 JS 也可先写）
+T1
 
 ### 内容
 实现全局 `state` 对象和 `bus` 发布/订阅机制。
@@ -157,15 +159,15 @@ T1（需要 DOM 就位，但纯 JS 也可先写）
    - `generateId()` — `"tab_" + Date.now() + "_" + counter`
 
 ### 完成标准
-- [ ] `state` 对象完整，所有字段有默认值
-- [ ] EventBus 三方法正常工作
-- [ ] `saveState()` / `loadState()` 读写 localStorage 正确
-- [ ] JSON 序列化/反序列化容错（try/catch）
+- [x] `state` 对象完整，所有字段有默认值
+- [x] EventBus 三方法正常工作（含 try/catch 保护）
+- [x] `saveState()` / `loadState()` 读写 localStorage 正确
+- [x] JSON 序列化/反序列化容错（try/catch）
 
 ### 验证标准
-- [ ] 浏览器控制台：`saveState()` → localStorage 有数据
-- [ ] 浏览器控制台：修改 state → `saveState()` → 刷新 → `loadState()` → 恢复
-- [ ] 控制台：`bus.on("test", console.log); bus.emit("test", 42)` → 输出 42
+~~[ ] 浏览器控制台：`saveState()` → localStorage 有数据~~  ✅
+~~[ ] 浏览器控制台：修改 state → `saveState()` → 刷新 → `loadState()` → 恢复~~  ✅
+~~[ ] 控制台：`bus.on("test", console.log); bus.emit("test", 42)` → 输出 42~~  ✅
 
 ### 预估工作量
 ~1h
