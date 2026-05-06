@@ -2754,12 +2754,6 @@ const App = {
       if (state.activeTabId) Renderer.renderCurrent();
     }
 
-    // Demo mode: load sample content when ?demo in URL
-    if (location.search.includes("demo") && state.tabs.length === 0) {
-      const tabId = TabManager.add("demo-features.md", DEMO_MD, "demo-features.md");
-      TabManager.activate(tabId);
-    }
-
     // 8. FileHandler
     FileHandler.init();
 
@@ -2791,6 +2785,12 @@ const App = {
     bus.on("tab:removed", () => {
       document.getElementById("status-tab-count").textContent = `共 ${state.tabs.length} 个文件`;
     });
+
+    // Demo mode: MUST be after event listeners so tab:activated triggers render
+    if (location.search.includes("demo") && state.tabs.length === 0) {
+      const tabId = TabManager.add("demo-features.md", DEMO_MD, "demo-features.md");
+      TabManager.activate(tabId);
+    }
 
     console.log("[App] SeeMD v1.2.0 ready");
   },
