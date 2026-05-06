@@ -2754,6 +2754,12 @@ const App = {
       if (state.activeTabId) Renderer.renderCurrent();
     }
 
+    // Demo mode: load sample content when ?demo in URL
+    if (location.search.includes("demo") && state.tabs.length === 0) {
+      const tabId = TabManager.add("demo-features.md", DEMO_MD, "demo-features.md");
+      TabManager.activate(tabId);
+    }
+
     // 8. FileHandler
     FileHandler.init();
 
@@ -2786,7 +2792,7 @@ const App = {
       document.getElementById("status-tab-count").textContent = `共 ${state.tabs.length} 个文件`;
     });
 
-    console.log("[App] SeeMD v1.1.0 ready");
+    console.log("[App] SeeMD v1.2.0 ready");
   },
 
   _bindKeyboard() {
@@ -2815,14 +2821,71 @@ const App = {
   },
 };
 
+// Demo content for ?demo mode
+const DEMO_MD = `<!-- SeeMD Demo -->
+# 🐧 SeeMD — 特性展示
+
+> 欢迎！这是 SeeMD 的演示模式。你可以从文件管理器拖入任意 \`.md\` 文件到浏览器窗口，或继续浏览此演示文档。
+
+---
+
+## ✨ 核心特性
+
+| 特性 | 说明 |
+|------|------|
+| 🪶 **零安装** | 一个 82KB 的 HTML 文件，双击即用 |
+| 🐧 **WSL 原生** | 粘贴 WSL 路径，一键转换 UNC 并打开 Explorer |
+| 📑 **多标签页** | 同时打开多个文件，拖拽排序 |
+| 🎨 **代码高亮** | highlight.js 190+ 语言语法高亮 |
+| 🧭 **大纲导航** | 自动生成标题树，scroll spy 实时跟踪 |
+| 📐 **数学公式** | KaTeX 按需加载 |
+| 📊 **Mermaid 图表** | 流程图、时序图按需加载 |
+| 🔒 **完全离线** | CDN 缓存一次后不依赖网络 |
+
+## 📊 表格
+
+| 工具 | 安装 | 大小 | WSL 支持 |
+|------|------|------|---------|
+| **SeeMD** | 0 步 | 82 KB | ✅ 原生 |
+| Typora | 3 步 | 80 MB | ❌ |
+| VS Code | 3 步 | 300 MB | ⚠️ 需 Remote |
+
+## 💻 代码示例
+
+\`\`\`python
+def hello(name: str) -> str:
+    return f"Hello, {name}!"
+
+print(hello("SeeMD"))
+\`\`\`
+
+\`\`\`javascript
+document.querySelector("#content").innerHTML = "<h1>SeeMD</h1>";
+\`\`\`
+
+## 📐 数学公式
+
+$$E = mc^2$$
+
+## 📊 Mermaid
+
+\`\`\`mermaid
+graph LR
+    A[拖入 .md] --> B{marked.js}
+    B --> C[HTML 渲染]
+    B --> D[highlight.js]
+    B --> E[Mermaid/KaTeX]
+\`\`\`
+`;
+
 // Boot
 document.addEventListener("DOMContentLoaded", () => {
   App.init();
   // Welcome
   const theme = ThemeManager._getEffective();
   console.log(
-    `%c🐧 SeeMD %cv1.1.0%c ready` +
-    `\n%c  ${state.tabs.length} tabs | ${state.wsl.distro} | ${theme} theme`,
+    `%c🐧 SeeMD %cv1.2.0%c ready` +
+    `\\n%c  ${state.tabs.length} tabs | ${state.wsl.distro} | ${theme} theme | ?demo for preview`,
     "font-size:1.2em;font-weight:700;color:#4a9eff;",
     "font-size:0.9em;color:#8b949e;",
     "",
