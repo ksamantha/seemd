@@ -1873,7 +1873,10 @@ const Renderer = {
   _addAnchors(container) {
     container.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach(h => {
       if (h.id) return;
-      const id = h.textContent.toLowerCase().replace(/[^\w\u4e00-\u9fff]+/g, "-").replace(/(^-|-$)/g, "").replace(/-+/g, "-") || "heading";
+      let base = h.textContent.toLowerCase().replace(/[^\w\u4e00-\u9fff]+/g, "-").replace(/(^-|-$)/g, "").replace(/-+/g, "-") || "heading";
+      let id = base;
+      let counter = 1;
+      while (container.querySelector(`#${id}`)) { id = `${base}-${counter}`; counter++; }
       h.id = id;
       const a = document.createElement("a");
       a.className = "anchor"; a.href = `#${id}`; a.textContent = "#";
