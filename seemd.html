@@ -1874,6 +1874,8 @@ const Renderer = {
     container.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach(h => {
       if (h.id) return;
       let base = h.textContent.toLowerCase().replace(/[^\w\u4e00-\u9fff]+/g, "-").replace(/(^-|-$)/g, "").replace(/-+/g, "-") || "heading";
+      // IDs starting with a digit are invalid CSS selectors — prepend "h-"
+      if (/^\d/.test(base)) base = "h-" + base;
       let id = base;
       let counter = 1;
       while (container.querySelector(`#${id}`)) { id = `${base}-${counter}`; counter++; }
