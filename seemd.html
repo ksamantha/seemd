@@ -1156,6 +1156,9 @@ body {
 .outline-panel.show {
   display: block;
 }
+.outline-panel.collapsed {
+  display: none;
+}
 .outline-panel h4 {
   font-size: 0.8rem;
   font-weight: 600;
@@ -1261,6 +1264,7 @@ body {
     <button class="toolbar-btn" id="btn-source-view" title="源码视图">📄</button>
     <button class="toolbar-btn" id="btn-toggle-wsl" title="WSL 快速访问">🐧</button>
     <button class="toolbar-btn" id="btn-toggle-theme" title="切换主题">🌙</button>
+    <button class="toolbar-btn" id="btn-toggle-outline" title="大纲">🧭</button>
   </div>
 
   <!-- Search Bar (Phase 2) -->
@@ -1385,6 +1389,7 @@ const state = {
   theme: "auto",              // "auto" | "light" | "dark"
   viewMode: "render",         // "render" | "source"
   outlineVisible: false,
+  outlineCollapsed: false,
   searchVisible: false,
   fontSize: 16,
   fontFamily: "sans",
@@ -1438,6 +1443,7 @@ function saveState() {
       fontFamily: state.fontFamily,
       contentWidth: state.contentWidth,
       wsl: state.wsl,
+      outlineCollapsed: state.outlineCollapsed,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
   } catch (e) {
@@ -1462,6 +1468,7 @@ function loadState() {
     if (saved.theme) state.theme = saved.theme;
     if (saved.viewMode) state.viewMode = saved.viewMode;
     if (saved.fontSize) state.fontSize = saved.fontSize;
+    if (saved.outlineCollapsed !== undefined) state.outlineCollapsed = saved.outlineCollapsed;
     if (saved.fontFamily) state.fontFamily = saved.fontFamily;
     if (saved.contentWidth) state.contentWidth = saved.contentWidth;
     if (saved.wsl) {
@@ -2041,8 +2048,32 @@ const Outline = {
     });
   },
 
+  _autoCollapse() {
+    const threshold = 1024; // 2K half = 1024px
+    if (window.innerWidth < threshold) {
+      state.outlineCollapsed = true;
+      this._container.classList.remove("show");
+      this._container.classList.add("collapsed");
+    } else {
+      this._container.classList.remove("collapsed");
+    }
+  },
+
+  _updateBtn() {
+    const btn = document.getElementById("btn-toggle-outline");
+    if (!btn) return;
+    if (state.outlineCollapsed) {
+      btn.classList.remove("active");
+    } else if (state.outlineVisible) {
+      btn.classList.add("active");
+    } else {
+      btn.classList.remove("active");
+    }
+  },
+
   _show() {
     if (this._container) {
+      this._container.classList.remove("collapsed");
       this._container.classList.add("show");
       state.outlineVisible = true;
     }
@@ -2056,8 +2087,11 @@ const Outline = {
   },
 
   toggle() {
+    // If collapsed (auto-hidden by width), only allow manual open if width now allows
+    if (state.outlineCollapsed && window.innerWidth < 1024) return;
     if (state.outlineVisible) this._hide();
     else this.build();
+    this._updateBtn();
   },
 };
 
@@ -2750,6 +2784,14 @@ const App = {
     Outline.init();
     Search.init();
 
+    // 6.1 Outline auto-collapse: check on init and on resize
+    Outline._autoCollapse();
+    window.addEventListener("resize", () => Outline._autoCollapse());
+
+    // 6.2 Outline toggle button
+    document.getElementById("btn-toggle-outline").addEventListener("click", () => Outline.toggle());
+    Outline._updateBtn();
+
     // 7. Restore tabs
     if (restored && state.tabs.length > 0) {
       TabManager.restoreTabs();
@@ -2819,6 +2861,7 @@ const App = {
       if (e.ctrlKey && e.key === "o") { e.preventDefault(); document.getElementById("hidden-file-input").click(); return; }
       if (e.ctrlKey && e.shiftKey && e.key === "S") { e.preventDefault(); document.getElementById("btn-source-view")?.click(); return; }
       if (e.ctrlKey && e.key === "\\") { e.preventDefault(); Outline.toggle(); return; }
+      if (e.ctrlKey && e.shiftKey && e.key === "O") { e.preventDefault(); document.getElementById("btn-toggle-outline")?.click(); return; }
     });
   },
 };
