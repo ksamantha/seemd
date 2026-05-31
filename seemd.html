@@ -1303,7 +1303,7 @@ body {
     </div>
 
     <!-- WSL Quick Access Panel -->
-    <div id="wsl-panel">
+    <div id="wsl-panel" class="hidden">
       <div class="wsl-panel-header">
         <span class="wsl-panel-title">🐧 WSL 快速访问</span>
         <span class="wsl-distro-badge" id="wsl-distro-badge" title="点击修改发行版名称">Ubuntu-24.04</span>
@@ -1388,7 +1388,7 @@ const state = {
   activeTabId: null,
   theme: "auto",              // "auto" | "light" | "dark"
   viewMode: "render",         // "render" | "source"
-  outlineVisible: false,
+  outlineVisible: true,
   outlineCollapsed: false,
   searchVisible: false,
   fontSize: 16,
@@ -2619,8 +2619,8 @@ const WslBridge = {
       }
     });
 
-    // Start visible
-    btn.classList.add("active");
+    // WSL panel starts hidden — button follows panel class
+    btn.classList.toggle("active", !panel.classList.contains("hidden"));
   },
 
   /* ---- Init ---- */
